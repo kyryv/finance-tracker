@@ -1,6 +1,6 @@
 # Finance Tracker
 
-A personal finance tracker for PC and phone: spending and income in several currencies. Plain HTML, CSS and JavaScript in `docs/`, no build step. Data is kept in Cloud Firestore under the person's own Google account and works offline.
+A personal finance tracker for PC and phone: spending and income in several currencies. Plain HTML, CSS and JavaScript in `docs/`, no build step. Data is kept in Cloud Firestore under the person's own Google account and works offline. It shares the Firebase project of the old app, with its own space: `tracker/{person}/`.
 
 ## Run and test
 
@@ -18,14 +18,9 @@ Menu → Import a file reads two kinds of `.json` files:
 
 The app shows what will be added before it saves. Importing a file again adds only what is new, and an import never deletes anything.
 
-## Connect a Firebase project
+## Firebase
 
-1. [Firebase console](https://console.firebase.google.com/) → Create a project. Analytics is not needed.
-2. Authentication → Get started → Google → Enable. Then Settings → Authorized domains → add the address of the site, such as `name.github.io`.
-3. Firestore Database → Create database, in production mode, in a European location.
-4. Firestore → Rules: paste `firestore.rules` and publish.
-5. Firestore → Data: start a collection `allowed`. Add one document whose ID is your Google email address in lowercase. It can have any field, for example `ok: true`.
-6. Project settings → Your apps → Web: register an app and copy its `firebaseConfig` values into `docs/firebase-config.js`. They are not secret.
+`docs/firebase-config.js` points to the project of the old app. `firestore.rules` contains the rules of both apps, because a project has only one set. After a change: [Firebase console](https://console.firebase.google.com/) → the project → Firestore Database → Rules → replace everything with the file → Publish.
 
 Never commit backup files: they are personal data. `.gitignore` leaves out `finance-backup-*.json`.
 

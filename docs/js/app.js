@@ -2,6 +2,7 @@
 import { CURRENCIES, parseAmount, formatMoney, editable } from './money.js';
 import { today, monthOf, dayOf, makeDate, daysIn, shiftMonth, monthLabel, dayLabel, monthNames } from './dates.js';
 import { totals, latestBalances, categoryId, sameName, LIMITS } from './model.js';
+import { COLORS, colorStyle, freeColor } from './colors.js';
 import * as store from './store.js';
 import { makeBackup } from './importer.js';
 import { openImport } from './importview.js';
@@ -34,7 +35,8 @@ function toast(text, action) {
 const setHtml = (el, html) => { if (el.innerHTML !== html && el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } };
 const options = (list, chosen) => list.map(([v, label]) => `<option value="${esc(v)}"${String(v) === String(chosen) ? ' selected' : ''}>${esc(label)}</option>`).join('');
 const press = (box, value) => box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === value));
-const catName = (id) => state.categories.find((c) => c.id === id)?.name || 'No category';
+const catOf = (id) => state.categories.find((c) => c.id === id);
+const catName = (id) => catOf(id)?.name || 'No category';
 const isPhone = () => matchMedia('(max-width: 859px)').matches;
 
 // ---- month ----
@@ -86,7 +88,7 @@ function drawList(here) {
     }
     html += `<li><button type="button" class="entry${e.id === editing ? ' on' : ''}" data-id="${esc(e.id)}">
       <span class="what">${esc(e.what)}</span><span class="sum${e.type === 'income' ? ' in' : ''}">${e.type === 'income' ? '+' : ''}${esc(formatMoney(e.amount, e.currency))}</span>
-      <span class="about"><i class="${e.group || 'income'}"></i>${esc(catName(e.category))}${e.note ? `<em>${esc(e.note)}</em>` : ''}</span></button></li>`;
+      <span class="about"><i style="${colorStyle(catOf(e.category)?.color)}"></i>${esc(catName(e.category))}${e.group ? `<em>${e.group === 'living' ? 'Living' : 'Surviving'}</em>` : ''}${e.note ? `<em>${esc(e.note)}</em>` : ''}</span></button></li>`;
   }
   if (day !== null) html += '</ul>';
   if (!list.length) html = `<p class="empty">${here.length ? 'No entry matches. Change the search or the filter.' : 'No entries here.'}</p>`;
@@ -109,12 +111,11 @@ function drawSync() {
 addEventListener('online', drawSync); addEventListener('offline', drawSync);
 
 // ---- form ----
-const NEW = '+new';
-function drawCategories(chosen = $('f-cat').value) {
+const chosenCat = () => $('f-cat').querySelector('input:checked')?.value || '';
+function drawCategories(chosen = chosenCat()) {
   const list = state.categories.filter((c) => c.type === type);
-  const lost = chosen && chosen !== NEW && !list.some((c) => c.id === chosen) && editing ? [[chosen, 'No category']] : [];
-  setHtml($('f-cat'), options([['', 'Choose a category'], ...lost, ...list.map((c) => [c.id, c.name]), [NEW, 'New category…']], ''));
-  $('f-cat').value = [...$('f-cat').options].some((o) => o.value === chosen) ? chosen : '';
+  setHtml($('f-cat'), `<legend class="sr">Category</legend>${list.map((c) => `<label class="chip" style="${colorStyle(c.color)}"><input type="radio" name="category" value="${esc(c.id)}"><span>${esc(c.name)}</span></label>`).join('')}<button type="button" class="chip-new" id="c-new">New category</button>`);
+  $('f-cat').querySelectorAll('input').forEach((i) => { i.checked = i.value === chosen; });
 }
 function setType(v) {
   type = v; press($('f-type'), v);
@@ -152,13 +153,14 @@ function fillForm(e) {
   setType(e?.type ?? type);
   drawCategories(e?.category ?? '');
   error('');
+  $('form').classList.toggle('editing', !!e);
   document.querySelectorAll('.entry').forEach((b) => b.classList.toggle('on', b.dataset.id === editing));
 }
 function openForm(e) {
   fillForm(e);
   if (!e) setDate(today());
-  if (isPhone()) { document.body.classList.add('sheet'); $('shade').hidden = false; $('form').scrollTop = 0; } else if (e) $('form').scrollIntoView({ block: 'nearest' });
-  if (!e || !isPhone()) $('f-what').focus({ preventScroll: true });
+  if (isPhone()) { document.body.classList.add('sheet'); $('shade').hidden = false; $('form').scrollTop = 0; }
+  $(isPhone() && e ? 'f-save' : 'f-what').focus({ preventScroll: true });
 }
 function closeForm() {
   document.body.classList.remove('sheet'); $('shade').hidden = true;
@@ -175,20 +177,14 @@ $('form').addEventListener('click', (e) => {
 // A known name brings back its category and kind.
 $('f-what').onchange = () => {
   const same = !editing && state.entries.find((e) => e.type === type && sameName(e.what, $('f-what').value));
-  if (same && !$('f-cat').value) { drawCategories(same.category); if (same.group) setGroup(same.group); }
+  if (same && !chosenCat()) { drawCategories(same.category); if (same.group) setGroup(same.group); }
 };
-let lastCat = '';
-$('f-cat').onfocus = () => { lastCat = $('f-cat').value; };
-$('f-cat').onchange = async () => {
-  if ($('f-cat').value === NEW) {
-    $('f-cat').value = lastCat;
-    const c = await askCategory();
-    if (c) { drawCategories(c.id); if (c.group) setGroup(c.group); }
-  }
-  const c = state.categories.find((x) => x.id === $('f-cat').value);
-  if (c?.group) setGroup(c.group);
-  lastCat = $('f-cat').value;
-};
+$('f-cat').onchange = () => { error(''); const c = catOf(chosenCat()); if (c?.group) setGroup(c.group); };
+$('f-cat').addEventListener('click', async (e) => {
+  if (e.target.id !== 'c-new') return;
+  const c = await askCategory();
+  if (c) { drawCategories(c.id); if (c.group) setGroup(c.group); }
+});
 $('f-close').onclick = $('f-cancel').onclick = $('shade').onclick = closeForm;
 $('open-form').onclick = () => openForm(null);
 $('form').onsubmit = (ev) => {
@@ -197,8 +193,8 @@ $('form').onsubmit = (ev) => {
   if (!what) return error('Write what it was.', 'f-what');
   let amount;
   try { amount = parseAmount($('f-amount').value, currency); } catch (e) { return error(e.message, 'f-amount'); }
-  const category = $('f-cat').value;
-  if (!category || category === NEW) return error('Choose a category.', 'f-cat');
+  const category = chosenCat();
+  if (!category) { error('Choose a category.'); $('f-cat').querySelector('input')?.focus(); return; }
   const date = makeDate(+$('f-year').value, +$('f-month').value, +$('f-day').value || null);
   const fields = { type, date, what, amount, currency, category, group: type === 'income' ? null : group, note: $('f-note').value.trim() };
   remember('currency', currency);
@@ -247,7 +243,7 @@ function askCategory() {
     dialog.querySelector('form').onsubmit = (e) => {
       const name = $('c-name').value.trim(), there = state.categories.find((c) => c.type === type && sameName(c.name, name));
       if (!name) { e.preventDefault(); $('c-error').hidden = false; $('c-error').textContent = 'Write a name.'; return; }
-      made = there || { ...fromKind(type === 'income' ? 'income' : $('c-kind').value), name, sort: nextSort() };
+      made = there || { ...fromKind(type === 'income' ? 'income' : $('c-kind').value), name, color: freeColor(state.categories), sort: nextSort() };
       if (!there) { made.id = freeId(type, name); store.saveCategory(made); if (!state.categories.some((c) => c.id === made.id)) state.categories.push(made); }
     };
     dialog.addEventListener('close', () => done(made), { once: true });
@@ -258,8 +254,8 @@ function freeId(t, name) { let id = categoryId(t, name); while (state.categories
 $('do-cats').onclick = () => {
   const used = new Map();
   state.entries.forEach((e) => used.set(e.category, (used.get(e.category) || 0) + 1));
-  dialog.innerHTML = `<form method="dialog"><h2>Categories</h2><p class="soft">Changing Surviving or Living here affects new entries only. A category can be deleted when no entry uses it.</p>
-    <ul class="cats">${state.categories.map((c) => `<li data-id="${esc(c.id)}"><input value="${esc(c.name)}" maxlength="${LIMITS.category}" aria-label="Name of ${esc(c.name)}">
+  dialog.innerHTML = `<form method="dialog"><h2>Categories</h2><p class="soft">Changing Surviving or Living here affects new entries only. A category can be deleted when no entry uses it. Click a colour to change it.</p>
+    <ul class="cats">${state.categories.map((c) => `<li data-id="${esc(c.id)}"><button type="button" class="swatch" style="${colorStyle(c.color)}" aria-label="Colour of ${esc(c.name)}" aria-expanded="false"></button><input value="${esc(c.name)}" maxlength="${LIMITS.category}" aria-label="Name of ${esc(c.name)}">
       ${c.type === 'income' ? '<span class="soft">Income</span>' : `<select aria-label="Kind of ${esc(c.name)}">${options(kinds.slice(0, 2), c.group)}</select>`}
       ${used.get(c.id) ? `<span class="soft">${used.get(c.id)} ${used.get(c.id) === 1 ? 'entry' : 'entries'}</span>` : `<button type="button" class="quiet danger" aria-label="Delete ${esc(c.name)}">Delete</button>`}</li>`).join('')}</ul>
     <div class="row end"><button class="main">Done</button></div></form>`;
@@ -269,9 +265,20 @@ $('do-cats').onclick = () => {
     const name = li.querySelector('input').value.trim(), g = li.querySelector('select')?.value ?? null;
     const twin = state.categories.some((x) => x.id !== c.id && x.type === c.type && sameName(x.name, name));
     if (!name || twin) { li.querySelector('input').value = c.name; if (twin) toast(`There is already a category “${name}”`); return; }
-    store.saveCategory({ ...c, name, group: g });
+    store.saveCategory({ ...catOf(c.id), name, group: g });
   };
-  dialog.querySelector('.cats').onclick = (e) => { if (e.target.matches('.danger')) { const li = e.target.closest('li'); store.removeCategory(li.dataset.id); li.remove(); } };
+  dialog.querySelector('.cats').onclick = (e) => {
+    const li = e.target.closest('li'), name = e.target.dataset.color;
+    if (e.target.matches('.danger')) { store.removeCategory(li.dataset.id); li.remove(); }
+    if (e.target.matches('.swatch')) {
+      const open = li.querySelector('.palette'), c = catOf(li.dataset.id);
+      dialog.querySelectorAll('.palette').forEach((p) => { p.parentNode.querySelector('.swatch').setAttribute('aria-expanded', 'false'); p.remove(); });
+      if (open || !c) return;
+      e.target.setAttribute('aria-expanded', 'true');
+      li.insertAdjacentHTML('beforeend', `<div class="palette" role="group" aria-label="Colours">${Object.keys(COLORS).map((n) => `<button type="button" data-color="${n}" style="${colorStyle(n)}" aria-label="${n}" aria-pressed="${n === c.color}"></button>`).join('')}</div>`);
+    }
+    if (name) { store.saveCategory({ ...catOf(li.dataset.id), color: name }); const b = li.querySelector('.swatch'); b.style.cssText = colorStyle(name); b.setAttribute('aria-expanded', 'false'); li.querySelector('.palette').remove(); b.focus(); }
+  };
   dialog.showModal();
 };
 
@@ -315,7 +322,7 @@ function onUser(user) {
   let first = true;
   store.start(source, { fail: failed, change() {
     if (!state.ready) return;
-    if (first) { first = false; $('gate').hidden = true; $('app').hidden = false; fillForm(null); setDate(today()); }
+    if (first) { first = false; $('gate').hidden = true; $('app').hidden = false; fillForm(null); setDate(today()); if (!isPhone()) $('f-what').focus(); }
     draw();
   } });
 }

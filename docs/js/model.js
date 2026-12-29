@@ -2,10 +2,11 @@
 //
 // entry:    { id, type: 'expense'|'income', date, what, amount (smallest unit), currency, category (id),
 //             group: 'surviving'|'living'|null, note, createdAt (ms) }
-// category: { id, name, type: 'expense'|'income', group, sort }
+// category: { id, name, type: 'expense'|'income', group, color (name, see colors.js), sort }
 // balance:  { id: '2026-11_CZK', month, currency, amount } (month-end savings from the old app)
 import { isDate, isMonth, monthOf } from './dates.js';
 import { isCurrency } from './money.js';
+import { isColor } from './colors.js';
 
 export const GROUPS = ['surviving', 'living'];
 export const LIMITS = { what: 200, note: 500, category: 60 };
@@ -26,11 +27,11 @@ export const categoryId = (type, name) => 'c-' + hash(`${type}|${plain(name)}`);
 export const sameName = (a, b) => plain(a) === plain(b);
 
 export const DEFAULT_CATEGORIES = [
-  ...['Rent', 'Groceries', 'SIM', 'House / Personal Care'].map((n) => [n, 'expense', 'surviving']),
-  ...['Transportation', 'Café/Restaurants', 'Education', 'Charity', 'Entertainment', 'Home & Tools', 'Electronics & Tech',
-    'Hobbies', 'Personal & Clothing', 'Services & Admin'].map((n) => [n, 'expense', 'living']),
-  ...['Earnings', 'Other income'].map((n) => [n, 'income', null]),
-].map(([name, type, group], sort) => ({ id: categoryId(type, name), name, type, group, sort }));
+  ...[['Rent', 'navy'], ['Groceries', 'green'], ['SIM', 'sky'], ['House / Personal Care', 'wine']].map((c) => [...c, 'expense', 'surviving']),
+  ...[['Transportation', 'orange'], ['Café/Restaurants', 'brown'], ['Education', 'violet'], ['Charity', 'pink'], ['Entertainment', 'plum'],
+    ['Home & Tools', 'olive'], ['Electronics & Tech', 'teal'], ['Hobbies', 'yellow'], ['Personal & Clothing', 'lavender'], ['Services & Admin', 'slate']].map((c) => [...c, 'expense', 'living']),
+  ...[['Earnings', 'lime'], ['Other income', 'mint']].map((c) => [...c, 'income', null]),
+].map(([name, color, type, group], sort) => ({ id: categoryId(type, name), name, type, group, color, sort }));
 
 // Reads a stored item. null = damaged; the caller counts those and says so, never hides them.
 export function readEntry(id, d) {
@@ -45,7 +46,7 @@ export function readEntry(id, d) {
 }
 export function readCategory(id, d) {
   if (!d || typeof d.name !== 'string' || !d.name.trim() || !['expense', 'income'].includes(d.type)) return null;
-  return { id, name: d.name, type: d.type, group: d.type === 'income' ? null : (GROUPS.includes(d.group) ? d.group : 'living'), sort: Number(d.sort) || 0 };
+  return { id, name: d.name, type: d.type, group: d.type === 'income' ? null : (GROUPS.includes(d.group) ? d.group : 'living'), color: isColor(d.color) ? d.color : 'slate', sort: Number(d.sort) || 0 };
 }
 export function readBalance(id, d) {
   if (!d || !isMonth(d.month) || !isCurrency(d.currency) || !Number.isSafeInteger(d.amount) || d.amount < 0) return null;

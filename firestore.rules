@@ -1,17 +1,61 @@
 rules_version = '2';
 
-// 1. Only people on the list "allowed" can use the database: one document per email address in lowercase,
-//    for example allowed/name@gmail.com. The list is edited only in the Firebase console.
-// 2. A person can read and write only their own data, under users/{their id}/.
-// 3. Everything else is closed.
+// The rules of the whole project: the old app and the new one share it, each with its own space.
+// Each signed-in person can read and write only their own data.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function allowed() {
-      return request.auth != null && request.auth.token.email_verified == true
-        && exists(/databases/$(database)/documents/allowed/$(request.auth.token.email.lower()));
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
     }
-    match /users/{uid}/{document=**} {
-      allow read, write: if allowed() && request.auth.uid == uid;
+    function isMonth(v) {
+      return v is string && v.matches('^[0-9]{4}-(0[1-9]|1[0-2])$');
+    }
+    function isKind(v) {
+      return v in ['Surviving', 'Living', 'Income'];
+    }
+
+    // New app (finance-tracker): entries, categories and balances of one person.
+    match /tracker/{uid}/{document=**} {
+      allow read, write: if isOwner(uid);
+    }
+
+    // Old app (finance_tracking), unchanged.
+    match /users/{uid} {
+      allow read, write: if isOwner(uid);
+
+      match /transactions/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['month', 'day', 'item', 'categoryId', 'kind', 'amount', 'note', 'createdAt', 'updatedAt'])
+          && isMonth(request.resource.data.month)
+          && (request.resource.data.get('day', null) == null
+              || (request.resource.data.day is int && request.resource.data.day >= 1 && request.resource.data.day <= 31))
+          && request.resource.data.item is string
+          && request.resource.data.item.size() > 0 && request.resource.data.item.size() <= 200
+          && request.resource.data.categoryId is string
+          && isKind(request.resource.data.kind)
+          && request.resource.data.amount is number && request.resource.data.amount >= 0
+          && request.resource.data.get('note', '') is string && request.resource.data.get('note', '').size() <= 500;
+      }
+
+      match /categories/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['name', 'kind', 'sort'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
+          && isKind(request.resource.data.kind);
+      }
+
+      match /savings/{id} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['month', 'currency', 'amount'])
+          && isMonth(request.resource.data.month)
+          && request.resource.data.currency is string && request.resource.data.currency.matches('^[A-Z]{3}$')
+          && request.resource.data.amount is number && request.resource.data.amount >= 0;
+      }
     }
   }
 }

@@ -5,6 +5,7 @@
 // Nothing is written before the person has seen the plan, and nothing in the app is ever deleted by an import.
 import { isMonth, makeDate, daysIn, monthLabel } from './dates.js';
 import { isCurrency, toMinor } from './money.js';
+import { freeColor } from './colors.js';
 import { categoryId, sameName, readEntry, readCategory, readBalance, LIMITS } from './model.js';
 
 export const OLD_CURRENCY = 'CZK';
@@ -89,7 +90,8 @@ export function makePlan(file, here) {
   for (const c of file.categories) {
     const found = here.categories.find((x) => x.id === c.id) || here.categories.find((x) => x.type === c.type && sameName(x.name, c.name));
     target.set(c.id, found ? found.id : c.id);
-    if (!found) addCategories.push(c);
+    // The old app had no colours
+    if (!found) addCategories.push({ ...c, color: c.color ?? freeColor([...here.categories, ...addCategories]) });
   }
   const incoming = file.entries.map((e) => ({ ...e, category: target.get(e.category) ?? e.category }));
 

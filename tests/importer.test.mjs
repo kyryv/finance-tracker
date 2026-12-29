@@ -26,6 +26,10 @@ test('an old backup comes in complete', () => {
   assert.deepEqual(totals(here.entries).get('CZK'), { earned: 3000000, spent: 1208590, surviving: 1200000, living: 8590, count: 3 });
   assert.deepEqual(here.balances.map((b) => [b.id, b.amount]), [['2026-11_JPY', 7000], ['2026-11_CZK', 2500050]]);
 });
+test('a new category gets a colour that is not used yet', () => {
+  const cats = run(empty(), old([])).categories;
+  assert.equal(new Set(cats.map((c) => c.color)).size, cats.length);
+});
 test('importing the same file twice adds nothing', () => {
   const file = old([row(), row({ id: 'a2' })]);           // two equal rents are two entries
   const here = run(empty(), file);
