@@ -1,0 +1,7 @@
+{
+  "name": "finance-tracker",
+  "private": true,
+  "type": "module",
+  "description": "Personal finance tracker: a static web app in docs/. No build step; package.json only runs the tests.",
+  "scripts": { "test": "node --test tests/*.test.mjs" }
+}

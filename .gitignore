@@ -1,0 +1,7 @@
+# Personal data: never commit
+finance-backup-*.json
+*.csv
+*.pdf
+*.db
+node_modules/
+.DS_Store

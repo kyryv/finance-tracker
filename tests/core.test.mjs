@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseAmount, formatMoney, formatNumber, toMinor, editable } from '../docs/js/money.js';
+import { isDate, shiftMonth, daysIn, dayLabel, today } from '../docs/js/dates.js';
+import { totals, byNewest, readEntry, DEFAULT_CATEGORIES } from '../docs/js/model.js';
+
+test('amounts are read the way people write them', () => {
+  for (const [s, n] of [['85', 8500], ['85,5', 8550], ['85.50', 8550], ['1 250,50', 125050], ['1\u00a0250', 125000], ['1,250.50', 125050],
+    ['1.250,50', 125050], ['1,250,000', 125000000], ['1.250.000,99', 125000099], ['0,01', 1], ['.5', 50], ['12.', 1200]]) assert.equal(parseAmount(s, 'CZK'), n, s);
+  assert.equal(parseAmount('7000', 'JPY'), 7000);
+  for (const s of ['', '0', '0.00', '-5', 'abc', '1.250', '1,250', '1.2.3', '1,2,3', '12,34,56.7', '.', '99999999999999']) assert.throws(() => parseAmount(s, 'CZK'), Error, s);
+  assert.throws(() => parseAmount('70.5', 'JPY'), /no decimals/);
+});
+test('amounts are shown without losing anything', () => {
+  assert.equal(formatMoney(125050, 'CZK'), '1\u00a0250.50\u00a0Kč');
+  assert.equal(formatMoney(7000, 'JPY'), '7\u00a0000\u00a0¥');
+  assert.equal(formatNumber(-100000000, 'CZK'), '−1\u00a0000\u00a0000');
+  assert.equal(formatNumber(5, 'CZK'), '0.05');
+  for (const n of [1, 99, 100, 101, 123456789]) assert.equal(parseAmount(editable(n, 'CZK'), 'CZK'), n);
+});
+test('decimal numbers become exact amounts', () => {
+  assert.equal(toMinor(0.1 + 0.2, 'CZK'), 30);
+  assert.equal(toMinor(1.005, 'CZK'), 101);
+  assert.equal(toMinor(19.99, 'CZK'), 1999);
+  assert.equal(toMinor(7000, 'JPY'), 7000);
+});
+test('dates', () => {
+  assert.ok(isDate('2024-02-29')); assert.ok(isDate('2026-12'));
+  for (const s of ['2026-02-29', '2026-11-31', '2026-13', '2026-1-1', '', null, '2026-12-00', '12.12.2026']) assert.equal(isDate(s), false, String(s));
+  assert.equal(shiftMonth('2026-12', 1), '2027-01'); assert.equal(shiftMonth('2026-01', -1), '2025-12'); assert.equal(shiftMonth('2026-05', -17), '2024-12');
+  assert.equal(daysIn(2026, 11), 30);
+  assert.equal(dayLabel('2026-12-29'), 'Tuesday 29 December');
+  assert.equal(today(new Date(2026, 0, 5, 0, 1)), '2026-01-05');
+});
+test('totals never mix currencies', () => {
+  const e = (type, amount, currency, group) => ({ type, amount, currency, group });
+  const t = totals([e('expense', 100, 'CZK', 'living'), e('expense', 50, 'CZK', 'surviving'), e('income', 500, 'CZK', null), e('expense', 7, 'UAH', 'living')]);
+  assert.deepEqual(t.get('CZK'), { earned: 500, spent: 150, surviving: 50, living: 100, count: 3 });
+  assert.equal(t.get('UAH').spent, 7);
+});
+test('entries without a day come last in their month', () => {
+  const list = ['2026-11', '2026-12-01', '2026-12', '2026-11-30'].map((date, i) => ({ id: String(i), date, createdAt: 0 }));
+  assert.deepEqual(list.sort(byNewest).map((e) => e.date), ['2026-12-01', '2026-12', '2026-11-30', '2026-11']);
+});
+test('damaged items are noticed', () => {
+  const good = { type: 'expense', date: '2026-12-01', what: 'x', amount: 100, currency: 'CZK', category: 'c', group: 'living' };
+  assert.ok(readEntry('1', good));
+  for (const bad of [{ amount: 1.5 }, { amount: '100' }, { date: '2026-02-30' }, { currency: 'kc' }, { type: 'x' }, { what: '' }]) assert.equal(readEntry('1', { ...good, ...bad }), null);
+});
+test('default categories have different ids', () => assert.equal(new Set(DEFAULT_CATEGORIES.map((c) => c.id)).size, DEFAULT_CATEGORIES.length));

@@ -1,0 +1,31 @@
+// Invented data for ?demo: four months, always up to today.
+import { DEFAULT_CATEGORIES, categoryId } from './model.js';
+import { today, monthOf, shiftMonth, daysIn } from './dates.js';
+
+const cat = (name, type = 'expense') => categoryId(type, name);
+export function demoData(now = today()) {
+  const entries = [];
+  let n = 0;
+  const add = (date, what, category, amount, currency = 'CZK', group = 'living', type = 'expense', note = '') => {
+    if (date <= now) entries.push({ id: `demo-${++n}`, type, date, what, amount: Math.round(amount * 100), currency, category: cat(category, type), group: type === 'income' ? null : group, note, createdAt: n });
+  };
+  for (let back = 3; back >= 0; back--) {
+    const m = shiftMonth(monthOf(now), -back), d = (x) => `${m}-${String(Math.min(x, daysIn(+m.slice(0, 4), +m.slice(5)))).padStart(2, '0')}`;
+    add(d(1), 'Room in Dejvice', 'Rent', 9500, 'CZK', 'surviving');
+    add(d(2), 'Phone plan', 'SIM', 349, 'CZK', 'surviving');
+    add(d(5), 'Salary', 'Earnings', 28400, 'CZK', null, 'income');
+    for (const [x, shop, sum] of [[3, 'Lidl', 612.4], [9, 'Albert', 438], [16, 'Lidl', 705.9], [23, 'Billa', 389.5], [28, 'Lidl', 540]]) add(d(x), `Groceries at ${shop}`, 'Groceries', sum + back * 23, 'CZK', 'surviving');
+    add(d(4), 'Tram pass', 'Transportation', 550, 'CZK', 'surviving');
+    add(d(12), 'Coffee and medovník', 'Café/Restaurants', 185);
+    add(d(18), 'Cinema', 'Entertainment', 239);
+    add(d(8), 'Комуналка', 'Rent', 1840.5, 'UAH', 'surviving');
+    add(d(20), 'Поповнення телефону', 'SIM', 250, 'UAH', 'surviving');
+    if (back % 2) add(d(14), 'Winter shoes', 'Personal & Clothing', 1899);
+    if (back === 2) add(d(21), 'Train to Vienna', 'Transportation', 38.8, 'EUR');
+    if (back < 2) add(d(15), 'Tutoring', 'Other income', 4200, 'UAH', null, 'income');
+    if (back === 1) add(m, 'Small things from the hardware shop', 'Home & Tools', 460, 'CZK', 'living', 'expense', 'Day not written down');
+  }
+  const last = shiftMonth(monthOf(now), -1);
+  return { entries, categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+    balances: [['CZK', 4200000], ['JPY', 7000], ['EUR', 32000]].map(([currency, amount]) => ({ id: `${last}_${currency}`, month: last, currency, amount })) };
+}

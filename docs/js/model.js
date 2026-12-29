@@ -1,0 +1,77 @@
+// What an entry, a category and a savings balance look like, and the sums over them. No screen, no database.
+//
+// entry:    { id, type: 'expense'|'income', date, what, amount (smallest unit), currency, category (id),
+//             group: 'surviving'|'living'|null, note, createdAt (ms) }
+// category: { id, name, type: 'expense'|'income', group, sort }
+// balance:  { id: '2026-11_CZK', month, currency, amount } (month-end savings from the old app)
+import { isDate, isMonth, monthOf } from './dates.js';
+import { isCurrency } from './money.js';
+
+export const GROUPS = ['surviving', 'living'];
+export const LIMITS = { what: 200, note: 500, category: 60 };
+
+// Short, stable id for a text (cyrb53). The same category gets the same id on every device and in every import.
+function hash(text) {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (const ch of text) {
+    const c = ch.codePointAt(0);
+    a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
+const plain = (name) => name.trim().toLowerCase();
+export const categoryId = (type, name) => 'c-' + hash(`${type}|${plain(name)}`);
+export const sameName = (a, b) => plain(a) === plain(b);
+
+export const DEFAULT_CATEGORIES = [
+  ...['Rent', 'Groceries', 'SIM', 'House / Personal Care'].map((n) => [n, 'expense', 'surviving']),
+  ...['Transportation', 'Café/Restaurants', 'Education', 'Charity', 'Entertainment', 'Home & Tools', 'Electronics & Tech',
+    'Hobbies', 'Personal & Clothing', 'Services & Admin'].map((n) => [n, 'expense', 'living']),
+  ...['Earnings', 'Other income'].map((n) => [n, 'income', null]),
+].map(([name, type, group], sort) => ({ id: categoryId(type, name), name, type, group, sort }));
+
+// Reads a stored item. null = damaged; the caller counts those and says so, never hides them.
+export function readEntry(id, d) {
+  if (!d || !['expense', 'income'].includes(d.type) || !isDate(d.date) || typeof d.what !== 'string' || !d.what
+    || !Number.isSafeInteger(d.amount) || d.amount < 0 || !isCurrency(d.currency)) return null;
+  return {
+    id, type: d.type, date: d.date, what: d.what, amount: d.amount, currency: d.currency,
+    category: typeof d.category === 'string' ? d.category : '',
+    group: d.type === 'income' ? null : (GROUPS.includes(d.group) ? d.group : 'living'),
+    note: typeof d.note === 'string' ? d.note : '', createdAt: Number(d.createdAt) || 0,
+  };
+}
+export function readCategory(id, d) {
+  if (!d || typeof d.name !== 'string' || !d.name.trim() || !['expense', 'income'].includes(d.type)) return null;
+  return { id, name: d.name, type: d.type, group: d.type === 'income' ? null : (GROUPS.includes(d.group) ? d.group : 'living'), sort: Number(d.sort) || 0 };
+}
+export function readBalance(id, d) {
+  if (!d || !isMonth(d.month) || !isCurrency(d.currency) || !Number.isSafeInteger(d.amount) || d.amount < 0) return null;
+  return { id, month: d.month, currency: d.currency, amount: d.amount };
+}
+
+// Newest first. Inside a month, entries without a day come last.
+export const byNewest = (a, b) => monthOf(b.date).localeCompare(monthOf(a.date)) || b.date.localeCompare(a.date)
+  || b.createdAt - a.createdAt || a.id.localeCompare(b.id);
+export const byOrder = (a, b) => a.sort - b.sort || a.name.localeCompare(b.name);
+
+// Sums for each currency, never mixed: Map(currency → { earned, spent, surviving, living, count })
+export function totals(entries) {
+  const out = new Map();
+  for (const e of entries) {
+    const t = out.get(e.currency) || { earned: 0, spent: 0, surviving: 0, living: 0, count: 0 };
+    t.count++;
+    if (e.type === 'income') t.earned += e.amount;
+    else { t.spent += e.amount; t[e.group] += e.amount; }
+    out.set(e.currency, t);
+  }
+  return new Map([...out].sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0])));
+}
+
+export function latestBalances(balances) {
+  const out = new Map();
+  for (const b of balances) if (!out.has(b.currency) || out.get(b.currency).month < b.month) out.set(b.currency, b);
+  return [...out.values()];
+}

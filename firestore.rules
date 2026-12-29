@@ -1,0 +1,17 @@
+rules_version = '2';
+
+// 1. Only people on the list "allowed" can use the database: one document per email address in lowercase,
+//    for example allowed/name@gmail.com. The list is edited only in the Firebase console.
+// 2. A person can read and write only their own data, under users/{their id}/.
+// 3. Everything else is closed.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function allowed() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/allowed/$(request.auth.token.email.lower()));
+    }
+    match /users/{uid}/{document=**} {
+      allow read, write: if allowed() && request.auth.uid == uid;
+    }
+  }
+}

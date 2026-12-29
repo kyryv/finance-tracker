@@ -1,0 +1,330 @@
+// The screen: sign-in, month, form and list.
+import { CURRENCIES, parseAmount, formatMoney, editable } from './money.js';
+import { today, monthOf, dayOf, makeDate, daysIn, shiftMonth, monthLabel, dayLabel, monthNames } from './dates.js';
+import { totals, latestBalances, categoryId, sameName, LIMITS } from './model.js';
+import * as store from './store.js';
+import { makeBackup } from './importer.js';
+import { openImport } from './importview.js';
+import { noteHtml } from './notes.js';
+import { memory } from './memory.js';
+
+const $ = (id) => document.getElementById(id);
+const { state } = store;
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const remember = (k, v) => { try { localStorage.setItem('ft2.' + k, v); } catch { /* private window */ } };
+const recall = (k) => { try { return localStorage.getItem('ft2.' + k); } catch { return null; } };
+const DEMO = new URLSearchParams(location.search).has('demo');
+const PAGE = 150;
+
+let month = monthOf(today()); // or 'all'
+let filter = '', search = '', shown = PAGE;
+let editing = null;           // id of the entry in the form
+let type = 'expense', group = 'living';
+let source = null;
+
+// ---- small helpers ----
+function toast(text, action) {
+  const t = $('toast');
+  t.innerHTML = `<span>${esc(text)}</span>${action ? `<button type="button">${esc(action.label)}</button>` : ''}`;
+  t.hidden = false;
+  if (action) t.querySelector('button').onclick = () => { t.hidden = true; action.run(); };
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { t.hidden = true; }, action ? 8000 : 2600);
+}
+const setHtml = (el, html) => { if (el.innerHTML !== html && el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } };
+const options = (list, chosen) => list.map(([v, label]) => `<option value="${esc(v)}"${String(v) === String(chosen) ? ' selected' : ''}>${esc(label)}</option>`).join('');
+const press = (box, value) => box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === value));
+const catName = (id) => state.categories.find((c) => c.id === id)?.name || 'No category';
+const isPhone = () => matchMedia('(max-width: 859px)').matches;
+
+// ---- month ----
+function months() {
+  const list = [monthOf(today()), ...state.entries.map((e) => monthOf(e.date))].sort();
+  const out = [];
+  for (let m = list.at(-1); m >= list[0]; m = shiftMonth(m, -1)) out.push(m);
+  return out;
+}
+function showMonth(m) { month = m; shown = PAGE; draw(); }
+$('m-prev').onclick = () => showMonth(shiftMonth(month, -1));
+$('m-next').onclick = () => showMonth(shiftMonth(month, 1));
+$('m-pick').onchange = (e) => showMonth(e.target.value);
+
+// ---- drawing ----
+function draw() {
+  if (!state.ready) return;
+  const all = months();
+  const known = month === 'all' || all.includes(month) ? all : [...all, month].sort().reverse();
+  setHtml($('m-pick'), options([['all', 'All months'], ...known.map((m) => [m, monthLabel(m)])], month));
+  $('m-pick').value = month;
+  $('m-prev').disabled = month === 'all' || month <= all.at(-1);
+  $('m-next').disabled = month === 'all' || month >= all[0];
+
+  const here = month === 'all' ? state.entries : state.entries.filter((e) => monthOf(e.date) === month);
+  setHtml($('notes'), [...totals(here)].map(([cur, t]) => noteHtml(cur, t)).join('')
+    || `<p class="empty">${state.entries.length ? `Nothing in ${month === 'all' ? 'any month' : monthLabel(month)} yet.` : 'Add your first entry, or choose Menu, then “Import a file” to bring in the backup of the old app.'}</p>`);
+  drawList(here);
+  drawSavings();
+  drawKnown();
+  drawCategories();
+  $('banner').hidden = !state.damaged && !DEMO;
+  $('banner').textContent = DEMO ? 'This is a demo with invented data. Nothing you do here is saved.'
+    : `${state.damaged} stored ${state.damaged === 1 ? 'item' : 'items'} could not be read and ${state.damaged === 1 ? 'is' : 'are'} missing from the totals.`;
+  drawSync();
+}
+function drawList(here) {
+  const q = search.trim().toLowerCase();
+  const list = here.filter((e) => (!filter || (filter === 'income' ? e.type === 'income' : e.group === filter))
+    && (!q || [e.what, e.note, catName(e.category)].some((s) => s.toLowerCase().includes(q))));
+  $('list-title').textContent = `${list.length} ${list.length === 1 ? 'entry' : 'entries'}`;
+  press($('l-filter'), filter);
+  let html = '', day = null;
+  for (const e of list.slice(0, shown)) {
+    if (e.date !== day) {
+      if (day !== null) html += '</ul>';
+      day = e.date;
+      html += `<h3>${dayLabel(day)}${month === 'all' ? (day.length === 7 ? `, ${monthLabel(day)}` : ` ${day.slice(0, 4)}`) : ''}</h3><ul>`;
+    }
+    html += `<li><button type="button" class="entry${e.id === editing ? ' on' : ''}" data-id="${esc(e.id)}">
+      <span class="what">${esc(e.what)}</span><span class="sum${e.type === 'income' ? ' in' : ''}">${e.type === 'income' ? '+' : ''}${esc(formatMoney(e.amount, e.currency))}</span>
+      <span class="about"><i class="${e.group || 'income'}"></i>${esc(catName(e.category))}${e.note ? `<em>${esc(e.note)}</em>` : ''}</span></button></li>`;
+  }
+  if (day !== null) html += '</ul>';
+  if (!list.length) html = `<p class="empty">${here.length ? 'No entry matches. Change the search or the filter.' : 'No entries here.'}</p>`;
+  if (list.length > shown) html += `<button type="button" class="quiet" id="more">Show ${Math.min(PAGE, list.length - shown)} more</button>`;
+  setHtml($('list'), html);
+}
+function drawSavings() {
+  const list = latestBalances(state.balances);
+  $('savings').hidden = !list.length;
+  if (list.length) setHtml($('savings'), `<h2>Savings from the old app</h2><dl class="balances">${list.map((b) => `<div><dt>${monthLabel(b.month)}</dt><dd>${esc(formatMoney(b.amount, b.currency))}</dd></div>`).join('')}</dl><p class="soft">These will move into boxes when boxes are ready.</p>`);
+}
+function drawKnown() {
+  const names = [...new Set(state.entries.filter((e) => e.type === type).map((e) => e.what))].slice(0, 200);
+  setHtml($('known'), names.map((n) => `<option value="${esc(n)}">`).join(''));
+}
+function drawSync() {
+  $('sync').textContent = DEMO ? '' : !navigator.onLine ? (state.pending ? 'No connection. Your changes are safe on this device and will be sent later.' : 'No connection. You can keep working.')
+    : state.pending ? 'Saving…' : 'All changes are saved.';
+}
+addEventListener('online', drawSync); addEventListener('offline', drawSync);
+
+// ---- form ----
+const NEW = '+new';
+function drawCategories(chosen = $('f-cat').value) {
+  const list = state.categories.filter((c) => c.type === type);
+  const lost = chosen && chosen !== NEW && !list.some((c) => c.id === chosen) && editing ? [[chosen, 'No category']] : [];
+  setHtml($('f-cat'), options([['', 'Choose a category'], ...lost, ...list.map((c) => [c.id, c.name]), [NEW, 'New category…']], ''));
+  $('f-cat').value = [...$('f-cat').options].some((o) => o.value === chosen) ? chosen : '';
+}
+function setType(v) {
+  type = v; press($('f-type'), v);
+  $('f-group').hidden = v === 'income';
+  drawCategories(); drawKnown();
+}
+function setGroup(v) { group = v; press($('f-group'), v); }
+function setDate(date) {
+  const y = +date.slice(0, 4), now = +today().slice(0, 4);
+  const years = [...new Set([now + 1, now, ...state.entries.map((e) => +e.date.slice(0, 4)), y])].sort((a, b) => b - a);
+  $('f-year').innerHTML = options(years.map((n) => [n, n]), y);
+  $('f-month').innerHTML = options(monthNames.map((n, i) => [i + 1, n.slice(0, 3)]), +date.slice(5, 7));
+  drawDays(dayOf(date));
+}
+function drawDays(day) {
+  const max = daysIn(+$('f-year').value, +$('f-month').value);
+  $('f-day').innerHTML = options([['', 'No day'], ...Array.from({ length: max }, (_, i) => [i + 1, i + 1])], day ? Math.min(day, max) : '');
+}
+function setCurrency(cur) {
+  const list = CURRENCIES.some(([c]) => c === cur) ? CURRENCIES : [...CURRENCIES, [cur, '']];
+  $('f-cur').innerHTML = options(list.map(([c]) => [c, c]), cur);
+}
+function error(text, field) { $('f-error').textContent = text || ''; $('f-error').hidden = !text; if (field) $(field).focus(); }
+
+function fillForm(e) {
+  editing = e?.id ?? null;
+  $('form-title').textContent = e ? 'Edit entry' : 'New entry';
+  $('f-save').textContent = e ? 'Save' : 'Add';
+  $('f-cancel').hidden = $('f-delete').hidden = !e;
+  $('f-what').value = e?.what ?? ''; $('f-note').value = e?.note ?? '';
+  $('f-amount').value = e ? editable(e.amount, e.currency) : '';
+  setGroup(e?.group ?? 'living');
+  setCurrency(e?.currency ?? recall('currency') ?? 'CZK');
+  if (e) setDate(e.date);
+  setType(e?.type ?? type);
+  drawCategories(e?.category ?? '');
+  error('');
+  document.querySelectorAll('.entry').forEach((b) => b.classList.toggle('on', b.dataset.id === editing));
+}
+function openForm(e) {
+  fillForm(e);
+  if (!e) setDate(today());
+  if (isPhone()) { document.body.classList.add('sheet'); $('shade').hidden = false; $('form').scrollTop = 0; } else if (e) $('form').scrollIntoView({ block: 'nearest' });
+  if (!e || !isPhone()) $('f-what').focus({ preventScroll: true });
+}
+function closeForm() {
+  document.body.classList.remove('sheet'); $('shade').hidden = true;
+  if (editing) { type = 'expense'; fillForm(null); setDate(today()); }
+}
+$('f-type').onclick = (e) => { if (e.target.dataset.v) setType(e.target.dataset.v); };
+$('f-group').onclick = (e) => { if (e.target.dataset.v) setGroup(e.target.dataset.v); };
+$('f-year').onchange = $('f-month').onchange = () => drawDays(+$('f-day').value || null);
+$('form').addEventListener('click', (e) => {
+  const back = e.target.dataset.back;
+  if (back === undefined) return;
+  const d = new Date(); d.setDate(d.getDate() - back); setDate(today(d));
+});
+// A known name brings back its category and kind.
+$('f-what').onchange = () => {
+  const same = !editing && state.entries.find((e) => e.type === type && sameName(e.what, $('f-what').value));
+  if (same && !$('f-cat').value) { drawCategories(same.category); if (same.group) setGroup(same.group); }
+};
+let lastCat = '';
+$('f-cat').onfocus = () => { lastCat = $('f-cat').value; };
+$('f-cat').onchange = async () => {
+  if ($('f-cat').value === NEW) {
+    $('f-cat').value = lastCat;
+    const c = await askCategory();
+    if (c) { drawCategories(c.id); if (c.group) setGroup(c.group); }
+  }
+  const c = state.categories.find((x) => x.id === $('f-cat').value);
+  if (c?.group) setGroup(c.group);
+  lastCat = $('f-cat').value;
+};
+$('f-close').onclick = $('f-cancel').onclick = $('shade').onclick = closeForm;
+$('open-form').onclick = () => openForm(null);
+$('form').onsubmit = (ev) => {
+  ev.preventDefault();
+  const what = $('f-what').value.trim(), currency = $('f-cur').value;
+  if (!what) return error('Write what it was.', 'f-what');
+  let amount;
+  try { amount = parseAmount($('f-amount').value, currency); } catch (e) { return error(e.message, 'f-amount'); }
+  const category = $('f-cat').value;
+  if (!category || category === NEW) return error('Choose a category.', 'f-cat');
+  const date = makeDate(+$('f-year').value, +$('f-month').value, +$('f-day').value || null);
+  const fields = { type, date, what, amount, currency, category, group: type === 'income' ? null : group, note: $('f-note').value.trim() };
+  remember('currency', currency);
+  const m = monthOf(date), other = month !== 'all' && m !== month;
+  const look = other ? { label: `Show ${monthLabel(m)}`, run: () => showMonth(m) } : null;
+  if (editing) {
+    if (!store.changeEntry(editing, fields)) return error('This entry was deleted on another device. Cancel, then add it again.');
+    closeForm();
+    toast('Saved', look);
+  } else {
+    store.addEntry(fields);
+    fillForm(null);
+    if (isPhone()) closeForm(); else $('f-what').focus();
+    toast(`Added ${formatMoney(amount, currency)}`, look);
+  }
+};
+$('f-delete').onclick = () => {
+  const gone = store.removeEntry(editing);
+  closeForm();
+  if (gone) toast(`Deleted “${gone.what}”`, { label: 'Undo', run: () => store.restoreEntry(gone) });
+};
+
+// ---- list ----
+$('list').onclick = (ev) => {
+  if (ev.target.id === 'more') { shown += PAGE; return draw(); }
+  const e = state.entries.find((x) => x.id === ev.target.closest('.entry')?.dataset.id);
+  if (e) openForm(e);
+};
+$('l-filter').onclick = (e) => { if (e.target.dataset.v !== undefined) { filter = e.target.dataset.v; draw(); } };
+$('l-search').oninput = (e) => { search = e.target.value; shown = PAGE; draw(); };
+
+// ---- categories ----
+const dialog = $('dialog');
+const kinds = [['surviving', 'Surviving'], ['living', 'Living'], ['income', 'Income']];
+const fromKind = (k) => (k === 'income' ? { type: 'income', group: null } : { type: 'expense', group: k });
+const nextSort = () => Math.max(-1, ...state.categories.map((c) => c.sort)) + 1;
+function askCategory() {
+  return new Promise((done) => {
+    dialog.innerHTML = `<form method="dialog"><h2>New category</h2><label class="field">Name<input id="c-name" maxlength="${LIMITS.category}"></label>
+      ${type === 'income' ? '' : `<label class="field">Usually<select id="c-kind">${options(kinds.slice(0, 2), group)}</select></label>`}
+      <p class="error" id="c-error" role="alert" hidden></p>
+      <div class="row end"><button type="button" class="quiet" id="c-cancel">Cancel</button><button class="main">Create category</button></div></form>`;
+    dialog.showModal();
+    let made = null;
+    $('c-cancel').onclick = () => dialog.close();
+    dialog.querySelector('form').onsubmit = (e) => {
+      const name = $('c-name').value.trim(), there = state.categories.find((c) => c.type === type && sameName(c.name, name));
+      if (!name) { e.preventDefault(); $('c-error').hidden = false; $('c-error').textContent = 'Write a name.'; return; }
+      made = there || { ...fromKind(type === 'income' ? 'income' : $('c-kind').value), name, sort: nextSort() };
+      if (!there) { made.id = freeId(type, name); store.saveCategory(made); if (!state.categories.some((c) => c.id === made.id)) state.categories.push(made); }
+    };
+    dialog.addEventListener('close', () => done(made), { once: true });
+  });
+}
+// The usual id belongs to the name. After a rename it may be taken by the renamed category.
+function freeId(t, name) { let id = categoryId(t, name); while (state.categories.some((c) => c.id === id)) id += 'x'; return id; }
+$('do-cats').onclick = () => {
+  const used = new Map();
+  state.entries.forEach((e) => used.set(e.category, (used.get(e.category) || 0) + 1));
+  dialog.innerHTML = `<form method="dialog"><h2>Categories</h2><p class="soft">Changing Surviving or Living here affects new entries only. A category can be deleted when no entry uses it.</p>
+    <ul class="cats">${state.categories.map((c) => `<li data-id="${esc(c.id)}"><input value="${esc(c.name)}" maxlength="${LIMITS.category}" aria-label="Name of ${esc(c.name)}">
+      ${c.type === 'income' ? '<span class="soft">Income</span>' : `<select aria-label="Kind of ${esc(c.name)}">${options(kinds.slice(0, 2), c.group)}</select>`}
+      ${used.get(c.id) ? `<span class="soft">${used.get(c.id)} ${used.get(c.id) === 1 ? 'entry' : 'entries'}</span>` : `<button type="button" class="quiet danger" aria-label="Delete ${esc(c.name)}">Delete</button>`}</li>`).join('')}</ul>
+    <div class="row end"><button class="main">Done</button></div></form>`;
+  dialog.querySelector('.cats').onchange = (e) => {
+    const li = e.target.closest('li'), c = state.categories.find((x) => x.id === li.dataset.id);
+    if (!c) return;
+    const name = li.querySelector('input').value.trim(), g = li.querySelector('select')?.value ?? null;
+    const twin = state.categories.some((x) => x.id !== c.id && x.type === c.type && sameName(x.name, name));
+    if (!name || twin) { li.querySelector('input').value = c.name; if (twin) toast(`There is already a category “${name}”`); return; }
+    store.saveCategory({ ...c, name, group: g });
+  };
+  dialog.querySelector('.cats').onclick = (e) => { if (e.target.matches('.danger')) { const li = e.target.closest('li'); store.removeCategory(li.dataset.id); li.remove(); } };
+  dialog.showModal();
+};
+
+// ---- menu, files ----
+const menu = (open) => { $('menu').hidden = !open; $('menu-btn').setAttribute('aria-expanded', open); };
+$('menu-btn').onclick = () => menu($('menu').hidden);
+document.addEventListener('click', (e) => { if (!e.target.closest('.menu') || e.target.closest('#menu')) menu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dialog.open) { if (!$('menu').hidden) menu(false); else closeForm(); } });
+$('do-import').onclick = () => { $('file').value = ''; $('file').click(); };
+$('file').onchange = () => { const f = $('file').files[0]; if (f) openImport(dialog, f, (text, m) => { toast(text); if (m) showMonth(m); }); };
+$('do-backup').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(makeBackup(state), null, 1)], { type: 'application/json' }));
+  a.download = `finance-backup-${today()}${DEMO ? '-demo' : ''}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  toast(`Backup with ${state.entries.length} entries downloaded`);
+};
+$('do-out').onclick = () => {
+  if (state.pending && !confirm('Some changes are not sent yet. They stay on this device and are sent after you sign in here again. Sign out?')) return;
+  source.signOut();
+};
+
+// ---- start ----
+function gate(html) { $('app').hidden = true; $('gate').hidden = false; $('gate-text').innerHTML = html; }
+function failed(e, what) {
+  console.error(e);
+  if (e.code === 'permission-denied') {
+    if (what === 'read') { store.stop(); gate('<h1>No access</h1><p>This account is not on the list of people who can use this app.</p><button type="button" class="main" id="g-out">Use another account</button>'); $('g-out').onclick = () => source.signOut(); } else toast('The database refused this change, so it was not saved.');
+  } else toast(what === 'read' ? 'The data could not be loaded. Reload the page.' : 'This change could not be saved. Check it and try again.');
+}
+function onUser(user) {
+  if (!user) {
+    store.stop();
+    gate('<h1>Finance Tracker</h1><p>Your spending, income and savings in every currency you use.</p><button type="button" class="main" id="g-in">Sign in with Google</button><p class="error" id="g-error" role="alert"></p>');
+    $('g-in').onclick = () => source.signIn().catch((e) => { console.error(e); $('g-error').textContent = navigator.onLine ? 'Signing in did not work. Try again.' : 'You need a connection to sign in.'; });
+    return;
+  }
+  $('who').textContent = DEMO ? '' : user.email;
+  gate('<p>Loading your entries…</p>');
+  let first = true;
+  store.start(source, { fail: failed, change() {
+    if (!state.ready) return;
+    if (first) { first = false; $('gate').hidden = true; $('app').hidden = false; fillForm(null); setDate(today()); }
+    draw();
+  } });
+}
+async function begin() {
+  if (DEMO) { $('do-out').hidden = true; source = memory((await import('./demo.js')).demoData()); return source.onUser(onUser); }
+  const { configured, connect } = await import('./firebase.js');
+  if (!configured) return gate('<h1>Not connected yet</h1><p>The database is not set up. You can look around in the demo; nothing is saved there.</p><a class="main" href="?demo">Open the demo</a>');
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then((r) => r.active.postMessage('refill')).catch(console.error);
+  try { source = await connect(); } catch (e) { console.error(e); return gate('<h1>The app could not start</h1><p>Check the connection and reload the page.</p>'); }
+  source.onUser(onUser);
+}
+begin();
