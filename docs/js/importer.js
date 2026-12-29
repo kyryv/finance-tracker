@@ -9,7 +9,7 @@ import { freeColor } from './colors.js';
 import { categoryId, sameName, readEntry, readCategory, readBalance, LIMITS } from './model.js';
 
 export const OLD_CURRENCY = 'CZK';
-const FIELDS = ['type', 'date', 'what', 'amount', 'currency', 'category', 'group', 'note'];
+const FIELDS = ['type', 'date', 'what', 'amount', 'currency', 'toAmount', 'toCurrency', 'category', 'group', 'note'];
 const text = (v, max) => String(v ?? '').trim().slice(0, max);
 const safeId = (v) => String(v).replace(/[^\w-]/g, '_').slice(0, 100);
 
@@ -82,7 +82,7 @@ function readOwn(json) {
 }
 
 const differs = (a, b, fields) => fields.some((f) => a[f] !== b[f]);
-const content = (e) => JSON.stringify([e.type, e.date, e.what.toLowerCase(), e.amount, e.currency]);
+const content = (e) => JSON.stringify([e.type, e.date, e.what.toLowerCase(), e.amount, e.currency, e.toAmount, e.toCurrency]);
 
 export function makePlan(file, here) {
   // Categories: same id, else same name and type, else new.

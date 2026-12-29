@@ -23,7 +23,7 @@ test('an old backup comes in complete', () => {
   assert.equal(latte.date, '2026-11'); assert.equal(latte.amount, 8590); assert.equal(latte.currency, 'CZK'); assert.equal(latte.group, 'living'); assert.equal(latte.note, 'with Olha');
   assert.equal(here.categories.find((c) => c.id === latte.category).name, 'Кава');
   assert.equal(here.categories.length, DEFAULT_CATEGORIES.length + 1);
-  assert.deepEqual(totals(here.entries).get('CZK'), { earned: 3000000, spent: 1208590, surviving: 1200000, living: 8590, count: 3 });
+  assert.deepEqual(totals(here.entries).get('CZK'), { earned: 3000000, spent: 1208590, surviving: 1200000, living: 8590, exchanged: 0, count: 3 });
   assert.deepEqual(here.balances.map((b) => [b.id, b.amount]), [['2026-11_JPY', 7000], ['2026-11_CZK', 2500050]]);
 });
 test('a new category gets a colour that is not used yet', () => {

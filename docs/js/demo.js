@@ -23,6 +23,7 @@ export function demoData(now = today()) {
     if (back % 2) add(d(14), 'Winter shoes', 'Personal & Clothing', 1899);
     if (back === 2) add(d(21), 'Train to Vienna', 'Transportation', 38.8, 'EUR');
     if (back < 2) add(d(15), 'Tutoring', 'Other income', 4200, 'UAH', null, 'income');
+    if (back === 2) entries.push({ id: 'demo-swap', type: 'exchange', date: d(10), what: 'Exchange', amount: 500000, currency: 'CZK', toAmount: 1008000, toCurrency: 'UAH', category: '', group: null, note: '', createdAt: ++n });
     if (back === 1) add(m, 'Small things from the hardware shop', 'Home & Tools', 460, 'CZK', 'living', 'expense', 'Day not written down');
   }
   const last = shiftMonth(monthOf(now), -1);

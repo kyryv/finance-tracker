@@ -19,15 +19,28 @@ function waves(cur) {
 }
 const pattern = new Map();
 
+const line = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
+const wavesOf = (cur) => { if (!pattern.has(cur)) pattern.set(cur, waves(cur)); return pattern.get(cur); };
+
+// Everything together in the chosen currency. o: from overview(). info: a sentence about the rates.
+export function totalHtml(cur, o, choices, info) {
+  const about = o.exact ? '' : '≈ ', left = o.earned - o.spent, share = o.spent ? Math.round((o.surviving / o.spent) * 100) : 0;
+  const money = (n) => `${about}${formatNumber(n, cur)} ${symbolOf(cur)}`;
+  return `<article class="note total">${wavesOf(cur)}
+    <div class="note-top"><span>${o.exact ? 'Spent' : 'Spent, everything together'}</span><label>in <select id="target" aria-label="Show everything in">${choices}</select></label></div>
+    <p class="big">${about}${formatNumber(o.spent, cur)}</p>
+    ${o.spent ? `<div class="share" role="img" aria-label="Surviving ${share}%, living ${100 - share}%"><i style="flex:${o.surviving}"></i><i style="flex:${o.living}"></i></div>` : ''}
+    <dl>${o.spent ? line('Surviving', money(o.surviving)) + line('Living', money(o.living)) : ''}${o.earned ? line('Earned', money(o.earned)) + line(left < 0 ? 'Short by' : 'Left', money(Math.abs(left))) : ''}</dl>
+    ${info ? `<p class="info">${info}</p>` : ''}
+  </article>`;
+}
+
+// One currency, only its own entries, exact.
 export function noteHtml(cur, t) {
-  if (!pattern.has(cur)) pattern.set(cur, waves(cur));
-  const left = t.earned - t.spent, share = t.spent ? Math.round((t.surviving / t.spent) * 100) : 0;
   const money = (n) => `${formatNumber(n, cur)} ${symbolOf(cur)}`;
-  return `<article class="note" style="--h:${hueOf(cur)}">${pattern.get(cur)}
+  return `<article class="note" style="--h:${hueOf(cur)}">${wavesOf(cur)}
     <div class="note-top"><span>Spent</span><b>${cur}</b></div>
     <p class="big">${formatNumber(t.spent, cur)}</p>
-    ${t.spent ? `<div class="share" role="img" aria-label="Surviving ${share}%, living ${100 - share}%"><i style="flex:${t.surviving}"></i><i style="flex:${t.living}"></i></div>
-    <dl><div><dt>Surviving</dt><dd>${money(t.surviving)}</dd></div><div><dt>Living</dt><dd>${money(t.living)}</dd></div>` : '<dl>'}
-      ${t.earned ? `<div><dt>Earned</dt><dd>${money(t.earned)}</dd></div><div><dt>${left < 0 ? 'Short by' : 'Left'}</dt><dd>${money(Math.abs(left))}</dd></div>` : ''}</dl>
+    <dl>${t.earned ? line('Earned', money(t.earned)) : ''}${t.exchanged ? line('Exchanged', `${t.exchanged > 0 ? '+' : ''}${money(t.exchanged)}`) : ''}</dl>
   </article>`;
 }

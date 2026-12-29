@@ -2,6 +2,8 @@
 //
 // entry:    { id, type: 'expense'|'income', date, what, amount (smallest unit), currency, category (id),
 //             group: 'surviving'|'living'|null, note, createdAt (ms) }
+// exchange: the same with type 'exchange', no category and no group: amount and currency were given,
+//           toAmount and toCurrency were received. It is neither spending nor income.
 // category: { id, name, type: 'expense'|'income', group, color (name, see colors.js), sort }
 // balance:  { id: '2026-11_CZK', month, currency, amount } (month-end savings from the old app)
 import { isDate, isMonth, monthOf } from './dates.js';
@@ -35,12 +37,15 @@ export const DEFAULT_CATEGORIES = [
 
 // Reads a stored item. null = damaged; the caller counts those and says so, never hides them.
 export function readEntry(id, d) {
-  if (!d || !['expense', 'income'].includes(d.type) || !isDate(d.date) || typeof d.what !== 'string' || !d.what
+  if (!d || !['expense', 'income', 'exchange'].includes(d.type) || !isDate(d.date) || typeof d.what !== 'string' || !d.what
     || !Number.isSafeInteger(d.amount) || d.amount < 0 || !isCurrency(d.currency)) return null;
+  const swap = d.type === 'exchange';
+  if (swap && (!Number.isSafeInteger(d.toAmount) || d.toAmount <= 0 || d.amount <= 0 || !isCurrency(d.toCurrency) || d.toCurrency === d.currency)) return null;
   return {
     id, type: d.type, date: d.date, what: d.what, amount: d.amount, currency: d.currency,
-    category: typeof d.category === 'string' ? d.category : '',
-    group: d.type === 'income' ? null : (GROUPS.includes(d.group) ? d.group : 'living'),
+    ...(swap && { toAmount: d.toAmount, toCurrency: d.toCurrency }),
+    category: !swap && typeof d.category === 'string' ? d.category : '',
+    group: d.type !== 'expense' ? null : (GROUPS.includes(d.group) ? d.group : 'living'),
     note: typeof d.note === 'string' ? d.note : '', createdAt: Number(d.createdAt) || 0,
   };
 }
@@ -58,15 +63,16 @@ export const byNewest = (a, b) => monthOf(b.date).localeCompare(monthOf(a.date))
   || b.createdAt - a.createdAt || a.id.localeCompare(b.id);
 export const byOrder = (a, b) => a.sort - b.sort || a.name.localeCompare(b.name);
 
-// Sums for each currency, never mixed: Map(currency → { earned, spent, surviving, living, count })
+// Sums for each currency, never mixed: Map(currency → { earned, spent, surviving, living, exchanged, count }).
+// exchanged: received minus given in exchanges.
 export function totals(entries) {
   const out = new Map();
+  const of = (cur) => { if (!out.has(cur)) out.set(cur, { earned: 0, spent: 0, surviving: 0, living: 0, exchanged: 0, count: 0 }); return out.get(cur); };
   for (const e of entries) {
-    const t = out.get(e.currency) || { earned: 0, spent: 0, surviving: 0, living: 0, count: 0 };
+    const t = of(e.currency);
     t.count++;
-    if (e.type === 'income') t.earned += e.amount;
+    if (e.type === 'exchange') { t.exchanged -= e.amount; const to = of(e.toCurrency); to.exchanged += e.toAmount; to.count++; } else if (e.type === 'income') t.earned += e.amount;
     else { t.spent += e.amount; t[e.group] += e.amount; }
-    out.set(e.currency, t);
   }
   return new Map([...out].sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0])));
 }

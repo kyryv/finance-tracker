@@ -35,7 +35,7 @@ test('dates', () => {
 test('totals never mix currencies', () => {
   const e = (type, amount, currency, group) => ({ type, amount, currency, group });
   const t = totals([e('expense', 100, 'CZK', 'living'), e('expense', 50, 'CZK', 'surviving'), e('income', 500, 'CZK', null), e('expense', 7, 'UAH', 'living')]);
-  assert.deepEqual(t.get('CZK'), { earned: 500, spent: 150, surviving: 50, living: 100, count: 3 });
+  assert.deepEqual(t.get('CZK'), { earned: 500, spent: 150, surviving: 50, living: 100, exchanged: 0, count: 3 });
   assert.equal(t.get('UAH').spent, 7);
 });
 test('entries without a day come last in their month', () => {

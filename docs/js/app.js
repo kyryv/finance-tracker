@@ -1,12 +1,13 @@
 // The screen: sign-in, month, form and list.
-import { CURRENCIES, parseAmount, formatMoney, editable } from './money.js';
+import { CURRENCIES, parseAmount, formatMoney, symbolOf, digitsOf, editable, isCurrency } from './money.js';
 import { today, monthOf, dayOf, makeDate, daysIn, shiftMonth, monthLabel, dayLabel, monthNames } from './dates.js';
 import { totals, latestBalances, categoryId, sameName, LIMITS } from './model.js';
 import { COLORS, colorStyle, freeColor } from './colors.js';
 import * as store from './store.js';
 import { makeBackup } from './importer.js';
 import { openImport } from './importview.js';
-import { noteHtml } from './notes.js';
+import { noteHtml, totalHtml } from './notes.js';
+import { makeRates, overview, convert } from './rates.js';
 import { memory } from './memory.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +23,12 @@ let filter = '', search = '', shown = PAGE;
 let editing = null;           // id of the entry in the form
 let type = 'expense', group = 'living';
 let source = null;
+let target = isCurrency(recall('target')) ? recall('target') : 'CZK'; // everything together is shown in this currency
+const rates = makeRates({
+  today, changed: () => draw(),
+  get: async (url) => { const res = await fetch(url, { signal: AbortSignal.timeout(15000) }); return { status: res.status, json: await res.json().catch(() => null) }; },
+  storage: { load: (c) => { try { return JSON.parse(recall('rates.' + c)); } catch { return null; } }, save: (c, d) => remember('rates.' + c, JSON.stringify(d)) },
+});
 
 // ---- small helpers ----
 function toast(text, action) {
@@ -62,8 +69,8 @@ function draw() {
   $('m-next').disabled = month === 'all' || month >= all[0];
 
   const here = month === 'all' ? state.entries : state.entries.filter((e) => monthOf(e.date) === month);
-  setHtml($('notes'), [...totals(here)].map(([cur, t]) => noteHtml(cur, t)).join('')
-    || `<p class="empty">${state.entries.length ? `Nothing in ${month === 'all' ? 'any month' : monthLabel(month)} yet.` : 'Add your first entry, or choose Menu, then “Import a file” to bring in the backup of the old app.'}</p>`);
+  setHtml($('notes'), here.length ? notesHtml(here) : `<p class="empty">${state.entries.length ? `Nothing in ${month === 'all' ? 'any month' : monthLabel(month)} yet.` : 'Add your first entry, or choose Menu, then “Import a file” to bring in the backup of the old app.'}</p>`);
+  rates.ensure(state.entries, target);
   drawList(here);
   drawSavings();
   drawKnown();
@@ -72,6 +79,32 @@ function draw() {
   $('banner').textContent = DEMO ? 'This is a demo with invented data. Nothing you do here is saved.'
     : `${state.damaged} stored ${state.damaged === 1 ? 'item' : 'items'} could not be read and ${state.damaged === 1 ? 'is' : 'are'} missing from the totals.`;
   drawSync();
+}
+function notesHtml(here) {
+  const own = totals(here), all = overview(here, target, rates.rate);
+  const used = [...new Set([target, ...totals(state.entries).keys(), 'CZK', 'UAH', 'EUR'])].sort();
+  const choices = options([...used, ...CURRENCIES.map(([c]) => c).filter((c) => !used.includes(c))].map((c) => [c, c]), target);
+  const missing = [...all.missing].map(([cur, n]) => `${n} in ${cur}`).join(', ');
+  const info = all.exact ? '' : rates.status === 'loading' && missing ? 'Loading exchange rates…'
+    : missing ? `Not included, because there is no exchange rate: ${esc(missing)}.${rates.status === 'failed' ? ' The rates could not be loaded. They are tried again when you are online.' : ''}`
+      : 'Each entry uses the central bank rate of its day. Your bank’s rate differs a little.';
+  const alone = own.size === 1 && own.has(target) && !own.get(target).exchanged;
+  return totalHtml(target, all, choices, info) + (alone ? '' : `<div class="each">${[...own].map(([cur, t]) => noteHtml(cur, t)).join('')}</div>`);
+}
+$('notes').addEventListener('change', (e) => { if (e.target.id === 'target') { target = e.target.value; remember('target', target); draw(); $('target')?.focus({ preventScroll: true }); } });
+addEventListener('online', () => rates.ensure(state.entries, target));
+// "1 € = 24.47 Kč", always with the bigger unit first so the number is easy to read
+function rateText(from, to, rate) {
+  if (rate < 1) [from, to, rate] = [to, from, 1 / rate];
+  return `1 ${symbolOf(from)} = ${rate.toFixed(rate < 10 ? 3 : 2)} ${symbolOf(to)}`;
+}
+const paidRate = (x) => (x.toAmount / 10 ** digitsOf(x.toCurrency)) / (x.amount / 10 ** digitsOf(x.currency));
+function estimate(e) {
+  if (e.type === 'exchange' || e.currency === target) return '';
+  const rate = rates.rate(e.currency, target, e.date);
+  if (rate === null) return '';
+  const minor = Math.round(convert(e.amount, e.currency, target, rate));
+  return `<span class="conv">≈ ${esc(formatMoney(minor >= 100 * 10 ** digitsOf(target) ? Math.round(minor / 10 ** digitsOf(target)) * 10 ** digitsOf(target) : minor, target))}</span>`;
 }
 function drawList(here) {
   const q = search.trim().toLowerCase();
@@ -87,8 +120,8 @@ function drawList(here) {
       html += `<h3>${dayLabel(day)}${month === 'all' ? (day.length === 7 ? `, ${monthLabel(day)}` : ` ${day.slice(0, 4)}`) : ''}</h3><ul>`;
     }
     html += `<li><button type="button" class="entry${e.id === editing ? ' on' : ''}" data-id="${esc(e.id)}">
-      <span class="what">${esc(e.what)}</span><span class="sum${e.type === 'income' ? ' in' : ''}">${e.type === 'income' ? '+' : ''}${esc(formatMoney(e.amount, e.currency))}</span>
-      <span class="about"><i style="${colorStyle(catOf(e.category)?.color)}"></i>${esc(catName(e.category))}${e.group ? `<em>${e.group === 'living' ? 'Living' : 'Surviving'}</em>` : ''}${e.note ? `<em>${esc(e.note)}</em>` : ''}</span></button></li>`;
+      <span class="what">${esc(e.what)}</span><span class="sum${e.type === 'income' ? ' in' : ''}">${e.type === 'income' ? '+' : ''}${esc(formatMoney(e.amount, e.currency))}${e.type === 'exchange' ? ` <span class="to">to</span> ${esc(formatMoney(e.toAmount, e.toCurrency))}` : ''}</span>
+      <span class="about">${e.type === 'exchange' ? `<i class="swap"></i>Exchange<em>${esc(rateText(e.currency, e.toCurrency, paidRate(e)))}</em>` : `<i style="${colorStyle(catOf(e.category)?.color)}"></i>${esc(catName(e.category))}`}${e.group ? `<em>${e.group === 'living' ? 'Living' : 'Surviving'}</em>` : ''}${e.note ? `<em>${esc(e.note)}</em>` : ''}</span>${estimate(e)}</button></li>`;
   }
   if (day !== null) html += '</ul>';
   if (!list.length) html = `<p class="empty">${here.length ? 'No entry matches. Change the search or the filter.' : 'No entries here.'}</p>`;
@@ -119,7 +152,12 @@ function drawCategories(chosen = chosenCat()) {
 }
 function setType(v) {
   type = v; press($('f-type'), v);
-  $('f-group').hidden = v === 'income';
+  const swap = v === 'exchange';
+  $('f-group').hidden = v !== 'expense';
+  $('f-cat').hidden = swap; $('f-got').hidden = !swap;
+  $('f-amount-label').textContent = swap ? 'You paid' : 'Amount';
+  $('f-what').placeholder = swap ? 'Exchange' : '';
+  if (swap) drawRate();
   drawCategories(); drawKnown();
 }
 function setGroup(v) { group = v; press($('f-group'), v); }
@@ -134,10 +172,25 @@ function drawDays(day) {
   const max = daysIn(+$('f-year').value, +$('f-month').value);
   $('f-day').innerHTML = options([['', 'No day'], ...Array.from({ length: max }, (_, i) => [i + 1, i + 1])], day ? Math.min(day, max) : '');
 }
-function setCurrency(cur) {
+function setCurrency(cur, field = 'f-cur') {
   const list = CURRENCIES.some(([c]) => c === cur) ? CURRENCIES : [...CURRENCIES, [cur, '']];
-  $('f-cur').innerHTML = options(list.map(([c]) => [c, c]), cur);
+  $(field).innerHTML = options(list.map(([c]) => [c, c]), cur);
 }
+// Under an exchange: the rate you got, next to the central bank rate of that day.
+function drawRate() {
+  const x = { currency: $('f-cur').value, toCurrency: $('f-to-cur').value }, date = formDate();
+  if (type !== 'exchange' || !x.currency || !x.toCurrency || !date) return;
+  let text = '';
+  try { x.amount = parseAmount($('f-amount').value, x.currency); x.toAmount = parseAmount($('f-to-amount').value, x.toCurrency); } catch { x.amount = 0; }
+  if (x.currency !== x.toCurrency) {
+    if (x.amount) text = `Your rate: ${rateText(x.currency, x.toCurrency, paidRate(x))}. `;
+    const bank = rates.rate(x.currency, x.toCurrency, date);
+    if (bank) text += `Central bank: ${rateText(x.currency, x.toCurrency, bank)}`;
+    else rates.ensure([{ ...x, date }], x.toCurrency).then(() => { if (rates.rate(x.currency, x.toCurrency, date)) drawRate(); });
+  }
+  $('f-rate').textContent = text;
+}
+const formDate = () => ($('f-year').value ? makeDate(+$('f-year').value, +$('f-month').value, +$('f-day').value || null) : '');
 function error(text, field) { $('f-error').textContent = text || ''; $('f-error').hidden = !text; if (field) $(field).focus(); }
 
 function fillForm(e) {
@@ -149,6 +202,8 @@ function fillForm(e) {
   $('f-amount').value = e ? editable(e.amount, e.currency) : '';
   setGroup(e?.group ?? 'living');
   setCurrency(e?.currency ?? recall('currency') ?? 'CZK');
+  $('f-to-amount').value = e?.toAmount ? editable(e.toAmount, e.toCurrency) : '';
+  setCurrency(e?.toCurrency ?? ($('f-cur').value === 'UAH' ? 'CZK' : 'UAH'), 'f-to-cur');
   if (e) setDate(e.date);
   setType(e?.type ?? type);
   drawCategories(e?.category ?? '');
@@ -168,6 +223,7 @@ function closeForm() {
 }
 $('f-type').onclick = (e) => { if (e.target.dataset.v) setType(e.target.dataset.v); };
 $('f-group').onclick = (e) => { if (e.target.dataset.v) setGroup(e.target.dataset.v); };
+$('form').addEventListener('input', () => { error(''); drawRate(); }); $('form').addEventListener('change', drawRate);
 $('f-year').onchange = $('f-month').onchange = () => drawDays(+$('f-day').value || null);
 $('form').addEventListener('click', (e) => {
   const back = e.target.dataset.back;
@@ -189,14 +245,20 @@ $('f-close').onclick = $('f-cancel').onclick = $('shade').onclick = closeForm;
 $('open-form').onclick = () => openForm(null);
 $('form').onsubmit = (ev) => {
   ev.preventDefault();
-  const what = $('f-what').value.trim(), currency = $('f-cur').value;
+  const swap = type === 'exchange', what = $('f-what').value.trim() || (swap ? 'Exchange' : ''), currency = $('f-cur').value;
   if (!what) return error('Write what it was.', 'f-what');
   let amount;
   try { amount = parseAmount($('f-amount').value, currency); } catch (e) { return error(e.message, 'f-amount'); }
-  const category = chosenCat();
-  if (!category) { error('Choose a category.'); $('f-cat').querySelector('input')?.focus(); return; }
-  const date = makeDate(+$('f-year').value, +$('f-month').value, +$('f-day').value || null);
-  const fields = { type, date, what, amount, currency, category, group: type === 'income' ? null : group, note: $('f-note').value.trim() };
+  const more = {};
+  if (swap) {
+    more.toCurrency = $('f-to-cur').value;
+    if (more.toCurrency === currency) return error('Choose two different currencies.', 'f-to-cur');
+    try { more.toAmount = parseAmount($('f-to-amount').value, more.toCurrency); } catch (e) { return error(e.message.replace('the amount', 'the amount you got'), 'f-to-amount'); }
+  }
+  const category = swap ? '' : chosenCat();
+  if (!swap && !category) { error('Choose a category.'); $('f-cat').querySelector('input')?.focus(); return; }
+  const date = formDate();
+  const fields = { type, date, what, amount, currency, ...more, category, group: type === 'expense' ? group : null, note: $('f-note').value.trim() };
   remember('currency', currency);
   const m = monthOf(date), other = month !== 'all' && m !== month;
   const look = other ? { label: `Show ${monthLabel(m)}`, run: () => showMonth(m) } : null;
@@ -206,6 +268,7 @@ $('form').onsubmit = (ev) => {
     toast('Saved', look);
   } else {
     store.addEntry(fields);
+    if (swap) type = 'expense';
     fillForm(null);
     if (isPhone()) closeForm(); else $('f-what').focus();
     toast(`Added ${formatMoney(amount, currency)}`, look);

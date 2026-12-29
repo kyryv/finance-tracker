@@ -40,16 +40,21 @@
   <form id="form" class="panel form" autocomplete="off" novalidate>
     <h2 id="form-title" class="sr">New entry</h2>
     <div class="line">
-      <div class="pick kind" role="group" aria-label="Kind of entry" id="f-type"><button type="button" data-v="expense">Expense</button><button type="button" data-v="income">Income</button></div>
+      <div class="pick kind" role="group" aria-label="Kind of entry" id="f-type"><button type="button" data-v="expense">Expense</button><button type="button" data-v="income">Income</button><button type="button" data-v="exchange">Exchange</button></div>
       <button type="button" class="quiet only-phone" id="f-close">Close</button>
       <label class="field f-what">What<input id="f-what" maxlength="200" list="known" enterkeyhint="next"></label>
       <datalist id="known"></datalist>
-      <label class="field f-amount">Amount<input id="f-amount" inputmode="decimal" enterkeyhint="done"></label>
+      <label class="field f-amount"><span id="f-amount-label">Amount</span><input id="f-amount" inputmode="decimal" enterkeyhint="done"></label>
       <label class="field f-cur">Currency<select id="f-cur"></select></label>
       <div class="field f-date" role="group" aria-label="Date">
         <div class="hints">Date<button type="button" class="link" data-back="0">Today</button><button type="button" class="link" data-back="1">Yesterday</button></div>
         <div class="date"><select id="f-day" aria-label="Day"></select><select id="f-month" aria-label="Month"></select><select id="f-year" aria-label="Year"></select></div>
       </div>
+    </div>
+    <div class="line" id="f-got" hidden>
+      <label class="field f-amount">You got<input id="f-to-amount" inputmode="decimal" enterkeyhint="done"></label>
+      <label class="field f-cur">Currency<select id="f-to-cur"></select></label>
+      <p class="soft" id="f-rate" aria-live="polite"></p>
     </div>
     <fieldset class="chips" id="f-cat"><legend class="sr">Category</legend></fieldset>
     <div class="line last">

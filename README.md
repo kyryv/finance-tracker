@@ -1,5 +1,7 @@
 # Finance Tracker
 
+Live: https://kyryv.github.io/finance-tracker/ ([demo](https://kyryv.github.io/finance-tracker/?demo) with invented data)
+
 A personal finance tracker for PC and phone: spending and income in several currencies. Plain HTML, CSS and JavaScript in `docs/`, no build step. Data is kept in Cloud Firestore under the person's own Google account and works offline. It shares the Firebase project of the old app, with its own space: `tracker/{person}/`.
 
 ## Run and test
@@ -8,6 +10,10 @@ A personal finance tracker for PC and phone: spending and income in several curr
 node tools/serve.mjs     # then open http://localhost:5180/?demo (invented data, nothing is saved)
 npm test                 # or: node --test tests/*.test.mjs
 ```
+
+## Exchange rates
+
+Daily rates come from [Frankfurter](https://frankfurter.dev/) (central banks, no key). Each entry is converted with the rate of its own day; only the original amount is stored. The app asks for currency codes and whole years, never for anything about the entries, and keeps the rates on the device.
 
 ## Import
 
