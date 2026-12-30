@@ -8,6 +8,7 @@ import { makeBackup } from './importer.js';
 import { openImport } from './importview.js';
 import { noteHtml, totalHtml } from './notes.js';
 import { makePicker } from './picker.js';
+import { suggest } from './suggest.js';
 import { makeRates, overview, convert } from './rates.js';
 import { memory } from './memory.js';
 
@@ -74,7 +75,6 @@ function draw() {
   rates.ensure(state.entries, target);
   drawList(here);
   drawSavings();
-  drawKnown();
   drawCategories();
   drawCurrencies();
   $('banner').hidden = !state.damaged && !DEMO;
@@ -135,10 +135,6 @@ function drawSavings() {
   $('savings').hidden = !list.length;
   if (list.length) setHtml($('savings'), `<h2>Savings from the old app</h2><dl class="balances">${list.map((b) => `<div><dt>${monthLabel(b.month)}</dt><dd>${esc(formatMoney(b.amount, b.currency))}</dd></div>`).join('')}</dl><p class="soft">These will move into boxes when boxes are ready.</p>`);
 }
-function drawKnown() {
-  const names = [...new Set(state.entries.filter((e) => e.type === type).map((e) => e.what))].slice(0, 200);
-  setHtml($('known'), names.map((n) => `<option value="${esc(n)}">`).join(''));
-}
 function drawSync() {
   $('sync').textContent = DEMO ? '' : !navigator.onLine ? (state.pending ? 'No connection. Your changes are safe on this device and will be sent later.' : 'No connection. You can keep working.')
     : state.pending ? 'Saving…' : 'All changes are saved.';
@@ -155,7 +151,7 @@ function setType(v) {
   $('f-amount-label').textContent = swap ? 'You paid' : 'Amount';
   $('f-what').placeholder = swap ? 'Exchange' : '';
   if (swap) drawRate();
-  drawCategories(); drawKnown();
+  drawCategories();
 }
 function setDate(date) {
   const y = +date.slice(0, 4), now = +today().slice(0, 4);
@@ -232,11 +228,17 @@ $('form').addEventListener('click', (e) => {
   if (back === undefined) return;
   const d = new Date(); d.setDate(d.getDate() - back); setDate(today(d));
 });
-// A known name brings back its category.
-$('f-what').onchange = () => {
+// Names used before, the newest first. A known name brings back its category.
+suggest($('f-what'), () => {
+  const seen = new Map();
+  for (const e of state.entries) if (e.type === type && !seen.has(e.what)) seen.set(e.what, { name: e.what, color: catOf(e.category)?.color });
+  return [...seen.values()];
+}, knownName);
+function knownName() {
   const same = !editing && state.entries.find((e) => e.type === type && sameName(e.what, $('f-what').value));
   if (same && !category.value) drawCategories(same.category);
-};
+}
+$('f-what').addEventListener('change', knownName);
 $('f-close').onclick = $('f-cancel').onclick = $('shade').onclick = closeForm;
 $('open-form').onclick = () => openForm(null);
 $('form').onsubmit = (ev) => {

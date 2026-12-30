@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseAmount, formatMoney, formatNumber, toMinor, editable } from '../docs/js/money.js';
 import { isDate, shiftMonth, daysIn, dayLabel, today } from '../docs/js/dates.js';
+import { matches } from '../docs/js/suggest.js';
 import { totals, byNewest, readEntry, DEFAULT_CATEGORIES } from '../docs/js/model.js';
 
 test('amounts are read the way people write them', () => {
@@ -48,3 +49,11 @@ test('damaged items are noticed', () => {
   for (const bad of [{ amount: 1.5 }, { amount: '100' }, { date: '2026-02-30' }, { currency: 'kc' }, { type: 'x' }, { what: '' }]) assert.equal(readEntry('1', { ...good, ...bad }), null);
 });
 test('default categories have different ids', () => assert.equal(new Set(DEFAULT_CATEGORIES.map((c) => c.id)).size, DEFAULT_CATEGORIES.length));
+test('suggestions: the start of the name first, then the start of a word, then anywhere', () => {
+  const names = ['To UKR father', 'Paul', 'Billa', 'Print paper Andrij', 'Litacka', 'Супермаркет'];
+  assert.deepEqual(matches(names, 'pa'), ['Paul', 'Print paper Andrij']);
+  assert.deepEqual(matches(names, 'il'), ['Billa']);
+  assert.deepEqual(matches(names, 'СУП'), ['Супермаркет']);
+  assert.deepEqual(matches(names, ' '), []); assert.deepEqual(matches(names, 'paul'), []);
+  assert.equal(matches(Array.from({ length: 20 }, (_, i) => 'a' + i), 'a').length, 6);
+});
