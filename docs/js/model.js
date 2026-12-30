@@ -5,14 +5,17 @@
 // exchange: the same with type 'exchange', no category and no group: amount and currency were given,
 //           toAmount and toCurrency were received. It is neither spending nor income.
 // category: { id, name, type: 'expense'|'income', group, color (name, see colors.js), sort }
-// settings: { id: 'currencies', codes: ['UAH', …] }: the currencies offered in the form
+// box:      { id, name, currency, goalAmount (0 = none), goalMonths (0 = none; months of living), goalGroup: 'all'|'surviving',
+//             by (date or ''), sort }
+// move:     { id, box (id), type: 'in'|'out', date, amount, currency, note, from: 'old'|'' (savings of the old app), createdAt }
+// settings: { id: 'currencies', codes: ['UAH', …] }: the currencies offered in the form; { id: 'boxes', started }: the first boxes were made
 // balance:  { id: '2026-11_CZK', month, currency, amount } (month-end savings from the old app)
 import { isDate, isMonth, monthOf } from './dates.js';
 import { isCurrency } from './money.js';
 import { isColor } from './colors.js';
 
 export const GROUPS = ['surviving', 'living'];
-export const LIMITS = { what: 200, note: 500, category: 60 };
+export const LIMITS = { what: 200, note: 500, category: 60, box: 60, months: 60 };
 
 // Short, stable id for a text (cyrb53). The same category gets the same id on every device and in every import.
 function hash(text) {
@@ -57,6 +60,17 @@ export function readCategory(id, d) {
 export function readBalance(id, d) {
   if (!d || !isMonth(d.month) || !isCurrency(d.currency) || !Number.isSafeInteger(d.amount) || d.amount < 0) return null;
   return { id, month: d.month, currency: d.currency, amount: d.amount };
+}
+
+const whole = (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0);
+export function readBox(id, d) {
+  if (!d || typeof d.name !== 'string' || !d.name.trim() || !isCurrency(d.currency)) return null;
+  return { id, name: d.name, currency: d.currency, goalAmount: whole(d.goalAmount), goalMonths: Math.min(LIMITS.months, whole(d.goalMonths)), goalGroup: d.goalGroup === 'surviving' ? 'surviving' : 'all',
+    by: isDate(d.by) && !isMonth(d.by) ? d.by : '', sort: Number(d.sort) || 0 };
+}
+export function readMove(id, d) {
+  if (!d || !['in', 'out'].includes(d.type) || typeof d.box !== 'string' || !d.box || !isDate(d.date) || !whole(d.amount) || !isCurrency(d.currency)) return null;
+  return { id, box: d.box, type: d.type, date: d.date, amount: d.amount, currency: d.currency, note: typeof d.note === 'string' ? d.note : '', from: d.from === 'old' ? 'old' : '', createdAt: Number(d.createdAt) || 0 };
 }
 
 // Newest first. Inside a month, entries without a day come last.

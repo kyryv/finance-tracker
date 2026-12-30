@@ -1,4 +1,5 @@
 // Invented data for ?demo: four months, always up to today.
+import { START_BOXES } from './boxes.js';
 import { DEFAULT_CATEGORIES, categoryId } from './model.js';
 import { today, monthOf, shiftMonth, daysIn } from './dates.js';
 
@@ -27,6 +28,11 @@ export function demoData(now = today()) {
     if (back === 1) add(m, 'Small things from the hardware shop', 'Home & Tools', 460, 'CZK', 'living', 'expense', 'Day not written down');
   }
   const last = shiftMonth(monthOf(now), -1);
-  return { entries, categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+  const until = (n) => `${shiftMonth(monthOf(now), n)}-01`, day = (m, x) => `${shiftMonth(monthOf(now), -m)}-${x}`;
+  const boxes = START_BOXES.map((b) => ({ ...b, ...({ 'b-english': { goalAmount: 600000, by: until(5) }, 'b-birthday': { goalAmount: 250000 } })[b.id] }));
+  const moves = [['b-english', 'in', day(3, '06'), 200000, 'CZK'], ['b-english', 'in', day(1, '06'), 150000, 'CZK'], ['b-living', 'in', day(3, '07'), 1200000, 'CZK'], ['b-living', 'in', day(2, '15'), 1500000, 'UAH'],
+    ['b-japanese', 'in', day(2, '15'), 7000, 'JPY'], ['b-birthday', 'in', day(2, '20'), 300000, 'CZK'], ['b-birthday', 'out', day(1, '25'), 50000, 'CZK', 'Cake']]
+    .map(([box, type, date, amount, currency, note = ''], i) => ({ id: `demo-move-${i}`, box, type, date, amount, currency, note, from: '', createdAt: i }));
+  return { entries, boxes, moves, categories: DEFAULT_CATEGORIES.map((c) => ({ ...c })),
     balances: [['CZK', 4200000], ['JPY', 7000], ['EUR', 32000]].map(([currency, amount]) => ({ id: `${last}_${currency}`, month: last, currency, amount })) };
 }

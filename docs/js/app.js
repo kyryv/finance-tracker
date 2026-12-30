@@ -1,12 +1,14 @@
 // The screen: sign-in, month, form and list.
 import { CURRENCIES, parseAmount, formatMoney, symbolOf, digitsOf, editable, isCurrency } from './money.js';
 import { today, monthOf, dayOf, makeDate, daysIn, shiftMonth, monthLabel, dayLabel, monthNames } from './dates.js';
-import { totals, latestBalances, categoryId, sameName, LIMITS } from './model.js';
+import { totals, categoryId, sameName, LIMITS } from './model.js';
 import { COLORS, colorStyle, freeColor } from './colors.js';
 import * as store from './store.js';
 import { makeBackup } from './importer.js';
 import { openImport } from './importview.js';
 import { noteHtml, totalHtml } from './notes.js';
+import { sortable } from './order.js';
+import { boxView } from './boxview.js';
 import { makePicker } from './picker.js';
 import { suggest } from './suggest.js';
 import { spending, flow, windowOf, ringHtml, pointRing, flowHtml, flowNow, flowTable } from './charts.js';
@@ -35,13 +37,17 @@ const rates = makeRates({
 
 // ---- small helpers ----
 function toast(text, action) {
-  const t = $('toast');
+  const t = toast.box;
+  (dialog.open ? dialog : document.body).append(t); // a window blocks everything outside it, also “Undo”
   t.innerHTML = `<span>${esc(text)}</span>${action ? `<button type="button">${esc(action.label)}</button>` : ''}`;
   t.hidden = false;
   if (action) t.querySelector('button').onclick = () => { t.hidden = true; action.run(); };
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => { t.hidden = true; }, action ? 8000 : 2600);
 }
+toast.box = $('toast');
+const dialog = $('dialog');
+dialog.addEventListener('close', () => document.body.append(toast.box));
 const setHtml = (el, html) => { if (el.innerHTML !== html && el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } };
 const options = (list, chosen) => list.map(([v, label]) => `<option value="${esc(v)}"${String(v) === String(chosen) ? ' selected' : ''}>${esc(label)}</option>`).join('');
 const press = (box, value) => box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === value));
@@ -73,10 +79,10 @@ function draw() {
 
   const here = month === 'all' ? state.entries : state.entries.filter((e) => monthOf(e.date) === month);
   setHtml($('notes'), here.length ? notesHtml(here) : `<p class="empty">${state.entries.length ? `Nothing in ${month === 'all' ? 'any month' : monthLabel(month)} yet.` : 'Add your first entry, or choose Menu, then “Import a file” to bring in the backup of the old app.'}</p>`);
-  rates.ensure(state.entries, target);
+  ensureRates();
   drawCharts(here, all);
   drawList(here);
-  drawSavings();
+  boxes.draw(setHtml);
   drawCategories();
   drawCurrencies();
   $('banner').hidden = !state.damaged && !DEMO;
@@ -142,7 +148,8 @@ $('flow').addEventListener('click', (e) => {
 matchMedia('(max-width: 859px)').addEventListener('change', () => draw());
 
 $('notes').addEventListener('change', (e) => { if (e.target.id === 'target') { target = e.target.value; remember('target', target); draw(); $('target')?.focus({ preventScroll: true }); } });
-addEventListener('online', () => rates.ensure(state.entries, target));
+const ensureRates = () => rates.ensure([...state.entries, ...boxes.needs()], target);
+addEventListener('online', ensureRates);
 // "1 € = 24.47 Kč", always with the bigger unit first so the number is easy to read
 function rateText(from, to, rate) {
   if (rate < 1) [from, to, rate] = [to, from, 1 / rate];
@@ -177,11 +184,6 @@ function drawList(here) {
   if (!list.length) html = `<p class="empty">${here.length ? 'No entry matches. Change the search or the filter.' : 'No entries here.'}</p>`;
   if (list.length > shown) html += `<button type="button" class="quiet" id="more">Show ${Math.min(PAGE, list.length - shown)} more</button>`;
   setHtml($('list'), html);
-}
-function drawSavings() {
-  const list = latestBalances(state.balances);
-  $('savings').hidden = !list.length;
-  if (list.length) setHtml($('savings'), `<h2>Savings from the old app</h2><dl class="balances">${list.map((b) => `<div><dt>${monthLabel(b.month)}</dt><dd>${esc(formatMoney(b.amount, b.currency))}</dd></div>`).join('')}</dl><p class="soft">These will move into boxes when boxes are ready.</p>`);
 }
 function drawSync() {
   $('sync').textContent = DEMO ? '' : !navigator.onLine ? (state.pending ? 'No connection. Your changes are safe on this device and will be sent later.' : 'No connection. You can keep working.')
@@ -339,8 +341,10 @@ $('list').onclick = (ev) => {
 $('l-filter').onclick = (e) => { if (e.target.dataset.v !== undefined) { filter = e.target.dataset.v; draw(); } };
 $('l-search').oninput = (e) => { search = e.target.value; shown = PAGE; draw(); };
 
+// ---- boxes ----
+const boxes = boxView({ dialog, toast, rates, target: () => target });
+
 // ---- categories ----
-const dialog = $('dialog');
 const kinds = [['surviving', 'Surviving'], ['living', 'Living'], ['income', 'Income']];
 const fromKind = (k) => (k === 'income' ? { type: 'income', group: null } : { type: 'expense', group: k });
 const nextSort = () => Math.max(-1, ...state.categories.map((c) => c.sort)) + 1;
@@ -353,9 +357,10 @@ function openCategories(message = '') {
     <form class="adder" id="c-add"><label class="field grow">New category<input id="c-name" maxlength="${LIMITS.category}"></label><label class="field">Kind<select id="c-kind">${options(kinds, 'living')}</select></label><button class="main">Add</button></form>
     <p class="error" id="c-error" role="alert"${message ? '' : ' hidden'}>${esc(message)}</p>
     <p class="soft">The category decides if an entry is Surviving or Living. A change here is for new entries. Click a colour to change it. A category can be deleted when no entry uses it.</p>
-    <ul class="cats">${state.categories.map((c) => `<li data-id="${esc(c.id)}"><button type="button" class="swatch" style="${colorStyle(c.color)}" aria-label="Colour of ${esc(c.name)}" aria-expanded="false"></button><input value="${esc(c.name)}" maxlength="${LIMITS.category}" aria-label="Name of ${esc(c.name)}">
+    <p class="soft">Drag ⠿ to change the order. The form shows categories in this order.</p><p class="sr" role="status" id="c-moved"></p>
+    ${[['expense', 'Spending'], ['income', 'Income']].map(([t, title]) => `<h3>${title}</h3><ul class="cats" aria-label="${title}">${state.categories.filter((c) => c.type === t).map((c) => `<li data-id="${esc(c.id)}"><button type="button" class="grip" aria-label="Move ${esc(c.name)}: drag, or use the arrow keys"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M3 4h.01M9 4h.01M3 10h.01M9 10h.01M3 16h.01M9 16h.01"/></svg></button><button type="button" class="swatch" style="${colorStyle(c.color)}" aria-label="Colour of ${esc(c.name)}" aria-expanded="false"></button><input value="${esc(c.name)}" maxlength="${LIMITS.category}" aria-label="Name of ${esc(c.name)}">
       ${c.type === 'income' ? '<span class="soft">Income</span>' : `<select aria-label="Kind of ${esc(c.name)}">${options(kinds.slice(0, 2), c.group)}</select>`}
-      ${used.get(c.id) ? `<span class="soft">${used.get(c.id)} ${used.get(c.id) === 1 ? 'entry' : 'entries'}</span>` : `<button type="button" class="quiet danger" aria-label="Delete ${esc(c.name)}">Delete</button>`}</li>`).join('')}</ul>
+      ${used.get(c.id) ? `<span class="soft">${used.get(c.id)} ${used.get(c.id) === 1 ? 'entry' : 'entries'}</span>` : `<button type="button" class="quiet danger" aria-label="Delete ${esc(c.name)}">Delete</button>`}</li>`).join('')}</ul>`).join('')}
     <form method="dialog" class="row end"><button class="main">Done</button></form>`;
   $('c-add').onsubmit = (e) => {
     e.preventDefault();
@@ -368,15 +373,20 @@ function openCategories(message = '') {
     openCategories(); $('c-name').focus();
     toast(`Added “${name}”`);
   };
-  dialog.querySelector('.cats').onchange = (e) => {
+  const lists = [...dialog.querySelectorAll('.cats')], each = (name, run) => lists.forEach((l) => { l[name] = run; });
+  lists.forEach((l) => sortable(l, (name, at, of) => {
+    store.saveOrder(lists.flatMap((x) => [...x.children].map((li) => li.dataset.id)));
+    $('c-moved').textContent = `${name} is now ${at} of ${of}`;
+  }));
+  each('onchange', (e) => {
     const li = e.target.closest('li'), c = state.categories.find((x) => x.id === li.dataset.id);
     if (!c) return;
     const name = li.querySelector('input').value.trim(), g = li.querySelector('select')?.value ?? null;
     const twin = state.categories.some((x) => x.id !== c.id && x.type === c.type && sameName(x.name, name));
     if (!name || twin) { li.querySelector('input').value = c.name; if (twin) toast(`There is already a category “${name}”`); return; }
     store.saveCategory({ ...catOf(c.id), name, group: g });
-  };
-  dialog.querySelector('.cats').onclick = (e) => {
+  });
+  each('onclick', (e) => {
     const li = e.target.closest('li'), name = e.target.dataset.color;
     if (e.target.matches('.danger')) { store.removeCategory(li.dataset.id); li.remove(); }
     if (e.target.matches('.swatch')) {
@@ -387,7 +397,7 @@ function openCategories(message = '') {
       li.insertAdjacentHTML('beforeend', `<div class="palette" role="group" aria-label="Colours">${Object.keys(COLORS).map((n) => `<button type="button" data-color="${n}" style="${colorStyle(n)}" aria-label="${n}" aria-pressed="${n === c.color}"></button>`).join('')}</div>`);
     }
     if (name) { store.saveCategory({ ...catOf(li.dataset.id), color: name }); const b = li.querySelector('.swatch'); b.style.cssText = colorStyle(name); b.setAttribute('aria-expanded', 'false'); li.querySelector('.palette').remove(); b.focus(); }
-  };
+  });
   if (!dialog.open) dialog.showModal();
 }
 $('do-cats').onclick = () => openCategories();

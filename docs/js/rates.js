@@ -54,8 +54,8 @@ export function makeRates({ get, storage, today, now = Date.now, changed = () =>
     if (now() - failedAt < RETRY) return Promise.resolve();
     const last = today(), jobs = new Map();
     for (const e of entries) {
-      const list = [e.currency, e.toCurrency, target].filter((c) => c && c !== 'EUR' && !unknown.has(c));
-      if (list.every((c) => c === target)) continue;
+      const all = [e.currency, e.toCurrency, target].filter(Boolean), list = all.filter((c) => c !== 'EUR' && !unknown.has(c));
+      if (all.every((c) => c === target)) continue;
       const year = Math.min(+e.date.slice(0, 4), +last.slice(0, 4)), end = `${year}-12-31` < last ? `${year}-12-31` : last;
       for (const c of list) {
         const have = of(c).years[year];

@@ -88,3 +88,7 @@ test('an exchange is neither spending nor income', () => {
   const t = totals([read]);
   assert.equal(t.get('CZK').exchanged, -1000000); assert.equal(t.get('UAH').exchanged, 2010000); assert.equal(t.get('CZK').spent + t.get('UAH').earned, 0);
 });
+test('euro is the base, so with only euro entries the other currency still needs rates', async () => {
+  const w = world(), r = w.make(); await r.ensure([e({ currency: 'EUR' })], 'CZK');
+  assert.deepEqual(w.asked, ['2025-12-22 2026-12-29 CZK']); near(r.rate('EUR', 'CZK', '2026-12-10'), 25.1);
+});

@@ -17,7 +17,7 @@ export async function openImport(dialog, file, done) {
     return;
   }
   const plan = makePlan(data, state);
-  const { add, same, changed, addCategories, addBalances, changedBalances, problems } = plan;
+  const { add, same, changed, addCategories, addBalances, changedBalances, changedBoxes, problems } = plan, different = changed.length + changedBalances.length + changedBoxes.length;
   const plain = planOps(plan).length, full = planOps(plan, { replace: true }).length;
   const months = [...new Set(data.entries.map((e) => monthOf(e.date)))].sort().reverse();
   const cell = (list, field) => [...totals(list)].filter(([, t]) => t[field]).map(([c, t]) => esc(formatMoney(t[field], c))).join('<br>') || '–';
@@ -27,6 +27,8 @@ export async function openImport(dialog, file, done) {
     addCategories.length && `<li>${many(addCategories.length, 'new category', 'new categories')}: ${addCategories.map((c) => esc(c.name)).join(', ')}</li>`,
     plan.currencies && `<li>Currencies: ${plan.currencies.map(esc).join(', ')}</li>`,
     addBalances.length && `<li>${many(addBalances.length, 'savings balance', 'savings balances')}</li>`,
+    plan.addBoxes.length && `<li>${many(plan.addBoxes.length, 'box', 'boxes')}: ${plan.addBoxes.map((b) => esc(b.name)).join(', ')}</li>`,
+    plan.addMoves.length && `<li>${many(plan.addMoves.length, 'time', 'times')} money was put in or taken out of a box</li>`,
   ].filter(Boolean).join('');
   const skipped = problems.filter((p) => p.skipped).length;
 
@@ -34,7 +36,7 @@ export async function openImport(dialog, file, done) {
     <h2>${data.from === 'old' ? 'Import from the old app' : 'Import a backup'}</h2>
     ${Date.parse(data.savedAt) ? `<p class="soft">File saved on ${new Date(data.savedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p>` : ''}
     ${lines ? `<ul>${lines}</ul>` : '<p>There is nothing in this file to add.</p>'}
-    ${changed.length + changedBalances.length ? `<label class="check"><input type="checkbox" id="i-replace"><span><b>${many(changed.length + changedBalances.length, 'item is', 'items are')} different here and in the file.</b> Your version stays. Tick this to use the version in the file.</span></label>
+    ${different ? `<label class="check"><input type="checkbox" id="i-replace"><span><b>${many(different, 'item is', 'items are')} different here and in the file.</b> Your version stays. Tick this to use the version in the file.</span></label>
       ${changed.length ? `<details><summary>See the differences</summary><ul>${changed.map(({ mine, file: f }) => `<li>${esc(mine.what)}, ${when(mine)}, ${esc(formatMoney(mine.amount, mine.currency))}<br>In the file: ${esc(f.what)}, ${when(f)}, ${esc(formatMoney(f.amount, f.currency))}</li>`).join('')}</ul></details>` : ''}` : ''}
     ${problems.length ? `<div class="warn"><b>${skipped ? `${many(skipped, 'item', 'items')} cannot be imported` : 'Imported with a small change'}</b><ul>${problems.map((p) => `<li>${esc(p.text)}</li>`).join('')}</ul></div>` : ''}
     ${months.length ? `<h3>Everything in the file</h3><p class="soft">Compare these sums with the old app.</p>
