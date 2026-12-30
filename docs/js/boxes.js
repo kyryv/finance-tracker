@@ -73,10 +73,6 @@ export function neededRates(boxes, moves, entries, today) {
   return [...out.values()];
 }
 
-// Savings of the old app that are not in a box yet: the newest balance of each currency, minus what was moved from it.
-export function oldSavings(latest, moves) {
-  return latest.map((b) => ({ ...b, amount: b.amount - moves.reduce((a, m) => a + (m.from === 'old' && m.currency === b.currency ? m.amount : 0), 0) })).filter((b) => b.amount > 0);
-}
 // Without this move, would a box hold less than nothing?
 export function neededLater(moves, move) {
   return move.type === 'in' && (contents(moves.filter((m) => m.id !== move.id), move.box).get(move.currency) || 0) < 0;

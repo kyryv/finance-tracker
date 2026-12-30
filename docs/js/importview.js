@@ -26,7 +26,7 @@ export async function openImport(dialog, file, done) {
     same.length && `<li>${many(same.length, 'entry is', 'entries are')} already here and will not be added again</li>`,
     addCategories.length && `<li>${many(addCategories.length, 'new category', 'new categories')}: ${addCategories.map((c) => esc(c.name)).join(', ')}</li>`,
     plan.currencies && `<li>Currencies: ${plan.currencies.map(esc).join(', ')}</li>`,
-    addBalances.length && `<li>${many(addBalances.length, 'savings balance', 'savings balances')}</li>`,
+    addBalances.length && `<li>${many(addBalances.length, 'old savings balance', 'old savings balances')}, only kept for the backup. Your savings are in the boxes.</li>`,
     plan.addBoxes.length && `<li>${many(plan.addBoxes.length, 'box', 'boxes')}: ${plan.addBoxes.map((b) => esc(b.name)).join(', ')}</li>`,
     plan.addMoves.length && `<li>${many(plan.addMoves.length, 'time', 'times')} money was put in or taken out of a box</li>`,
   ].filter(Boolean).join('');

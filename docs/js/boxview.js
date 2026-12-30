@@ -1,9 +1,9 @@
-// The boxes on the screen: the panel, the window of one box, its settings, and the savings of the old app.
+// The boxes on the screen: the panel, the window of one box, and its settings.
 import * as store from './store.js';
-import { look, contents, together, oldSavings, neededLater, neededRates, monthOfLiving } from './boxes.js';
-import { latestBalances, sameName, LIMITS } from './model.js';
-import { parseAmount, formatMoney, formatNumber, digitsOf, editable, symbolOf } from './money.js';
-import { today, monthLabel, dayLabel, daysIn, monthNames, isDate, isMonth } from './dates.js';
+import { look, contents, together, neededLater, neededRates, monthOfLiving } from './boxes.js';
+import { sameName, LIMITS } from './model.js';
+import { parseAmount, formatMoney, editable } from './money.js';
+import { today, monthLabel, dayLabel, monthNames, isDate, isMonth } from './dates.js';
 
 const $ = (id) => document.getElementById(id);
 const { state } = store;
@@ -35,8 +35,6 @@ export function boxView({ dialog, toast, rates, target }) {
   // ---- panel ----
   function draw(setHtml) {
     $('boxes').hidden = !state.boxesReady;
-    const old = state.boxesReady ? oldSavings(latestBalances(state.balances), state.moves) : [];
-    $('savings').hidden = !old.length;
     if (!state.boxesReady) return;
     const all = together(state.boxes.map((b) => contents(state.moves, b.id)), target(), (a, b) => rate(a, b, today()));
     setHtml($('boxes'), `<div class="boxes-head"><h2>Boxes</h2><button type="button" class="quiet" data-new>New box</button></div>
@@ -45,14 +43,12 @@ export function boxView({ dialog, toast, rates, target }) {
         const v = see(b), mixed = v.held.size > 1 || (v.held.size && !v.held.has(b.currency));
         return `<li><button type="button" class="crate" data-box="${esc(b.id)}"><span class="crate-name">${esc(b.name)}</span><b>${esc(money(v.now.amount, b.currency, v.now.exact))}</b>${bar(v)}<span class="soft">${esc(goalText(b, v))}</span>${b.by && !v.reached ? `<span class="soft by">by ${esc(dateText(b.by))}</span>` : ''}${mixed ? `<span class="soft holds">${esc(listed(v.held))}</span>` : ''}</button></li>`;
       }).join('')}</ul>` : '<p class="empty">A box is money you put aside for something. Choose “New box” to make one.</p>'}`);
-    if (old.length) setHtml($('savings'), `<h2>Savings from the old app</h2><ul>${old.map((b) => `<li><span><b>${esc(formatMoney(b.amount, b.currency))}</b> <span class="soft">${shortDate(b.month)}</span></span><button type="button" class="quiet" data-old="${esc(b.currency)}" aria-label="Put ${esc(formatMoney(b.amount, b.currency))} in a box">Put in a box</button></li>`).join('')}</ul><p class="soft">Not in any box yet. You can divide an amount between boxes.</p>`);
   }
   $('boxes').addEventListener('click', (e) => {
     if (e.target.closest('[data-new]')) return edit(null);
     const b = boxOf(e.target.closest('[data-box]')?.dataset.box);
     if (b) open(b.id);
   });
-  $('savings').addEventListener('click', (e) => { const cur = e.target.dataset.old; if (cur) fromOld(cur); });
 
   // The fields of money going in or out, and reading them. Throws a sentence with the field it is about.
   const moneyFields = (curs, amount, date) => `<label class="field v-amount">Amount<input id="v-amount" inputmode="decimal" autocomplete="off" value="${esc(amount)}"></label><label class="field v-cur">Currency<select id="v-cur">${curs}</select></label><label class="field v-date">Date<input id="v-date" type="date" value="${date}" max="${today()}"></label>`;
@@ -164,34 +160,6 @@ export function boxView({ dialog, toast, rates, target }) {
       const made = store.saveBox(id, fields);
       if (boxOf(made)) open(made); else dialog.close();
       toast(id ? 'Saved' : `Created “${name}”`);
-    };
-  }
-
-  // ---- savings of the old app ----
-  function fromOld(cur) {
-    const old = () => oldSavings(latestBalances(state.balances), state.moves).find((b) => b.currency === cur), b = old();
-    if (!b) return;
-    if (!state.boxes.length) { edit(null); return; }
-    const end = `${b.month}-${String(daysIn(+b.month.slice(0, 4), +b.month.slice(5))).padStart(2, '0')}`;
-    show(`<h2>Put old savings in a box</h2><p>${esc(formatMoney(b.amount, cur))} saved in the old app, ${monthLabel(b.month)}.</p>
-      <form id="v-form" novalidate><label class="field">Box<select id="v-box">${options([['', 'Choose a box'], ...state.boxes.map((x) => [x.id, x.name])], '')}</select></label>
-      <div class="row mover">${moneyFields(options([[cur, cur]], cur), editable(b.amount, cur), end > today() ? today() : end)}</div>
-      <p class="soft">The date is when you had this money. Later the app compares its value from that day.</p>${error}
-      <div class="row end"><button type="button" class="quiet" id="v-cancel">Cancel</button><button class="main">Put in</button></div></form>`);
-    $('v-cancel').onclick = () => dialog.close();
-    $('v-form').oninput = () => { $('v-error').hidden = true; };
-    $('v-form').onsubmit = (e) => {
-      e.preventDefault();
-      const box = boxOf($('v-box').value), left = old()?.amount || 0;
-      let x;
-      try {
-        if (!box) throw Object.assign(new Error('Choose a box.'), { field: 'v-box' });
-        x = readMoney();
-        if (x.amount > left) throw Object.assign(new Error(`Only ${formatMoney(left, cur)} is left.`), { field: 'v-amount' });
-      } catch (no) { return wrong(no); }
-      store.addMove({ box: box.id, type: 'in', ...x, from: 'old' });
-      dialog.close();
-      toast(`Put ${formatMoney(x.amount, cur)} in “${box.name}”`);
     };
   }
 

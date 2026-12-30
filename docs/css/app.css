@@ -103,7 +103,6 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 1.25rem 3rem; }
 .crate { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .8rem; align-items: baseline; width: calc(100% + .8rem); margin: 0 -.4rem; padding: .65rem .4rem; border: 0; border-radius: 6px; background: none; text-align: left; } .crate:hover { background: var(--press); }
 .crate-name { font-weight: 600; overflow-wrap: anywhere; } .crate b { font-weight: 700; white-space: nowrap; text-align: right; } .crate .by { text-align: right; } .crate .holds, .crate .meter { grid-column: 1 / -1; }
 .meter { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--violet) 18%, var(--paper)); margin: .3rem 0; overflow: hidden; } .meter i { display: block; height: 100%; border-radius: 4px; background: var(--violet); } .meter.full i { background: var(--green); }
-#savings li { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .3rem 0; } #savings .quiet { white-space: nowrap; }
 .figure { font-size: 1.75rem; font-weight: 700; line-height: 1.2; } .box-now { display: grid; gap: .25rem; margin: .3rem 0 1.1rem; }
 .mover { flex-wrap: wrap; } .v-amount { flex: 1 1 7rem; } .v-cur { flex: 0 0 5.4rem; } .v-date { flex: 1 1 9rem; } .mover .main { min-width: 7rem; } .mover .grow { flex: 1 1 55%; } #v-form.mover .pick { flex: 1 0 100%; } #v-form.mover .pick button { flex: 1; } .pick button:disabled { opacity: .45; cursor: default; }
 #v-error { margin: .5rem 0; } #v-form + #v-error + .soft { margin: .7rem 0; }

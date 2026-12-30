@@ -9,7 +9,7 @@
 //             by (date or ''), sort }
 // move:     { id, box (id), type: 'in'|'out', date, amount, currency, note, from: 'old'|'' (savings of the old app), createdAt }
 // settings: { id: 'currencies', codes: ['UAH', …] }: the currencies offered in the form; { id: 'boxes', started }: the first boxes were made
-// balance:  { id: '2026-11_CZK', month, currency, amount } (month-end savings from the old app)
+// balance:  { id: '2026-11_CZK', month, currency, amount } (month-end savings from the old app; kept and in the backup, not shown)
 import { isDate, isMonth, monthOf } from './dates.js';
 import { isCurrency } from './money.js';
 import { isColor } from './colors.js';
@@ -90,10 +90,4 @@ export function totals(entries) {
     else { t.spent += e.amount; t[e.group] += e.amount; }
   }
   return new Map([...out].sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0])));
-}
-
-export function latestBalances(balances) {
-  const out = new Map();
-  for (const b of balances) if (!out.has(b.currency) || out.get(b.currency).month < b.month) out.set(b.currency, b);
-  return [...out.values()];
 }

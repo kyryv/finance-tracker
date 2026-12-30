@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { START_BOXES, contents, worth, together, monthOfLiving, look, oldSavings, neededLater, neededRates } from '../docs/js/boxes.js';
+import { START_BOXES, contents, worth, together, monthOfLiving, look, neededLater, neededRates } from '../docs/js/boxes.js';
 import { readBox, readMove } from '../docs/js/model.js';
 import { memory } from '../docs/js/memory.js';
 import * as store from '../docs/js/store.js';
@@ -45,10 +45,6 @@ test('which rates are needed, and no goal while they are missing', () => {
   const live = box({ currency: 'EUR', goalMonths: 3 }), list = [e('2025-11-02', 100), e('2026-11-02', 100000), e('2026-11-05', 100000)];
   assert.deepEqual(neededRates([live], [mv('a', 'in', 5, 'JPY')], list, TODAY).map((x) => `${x.currency}-${x.toCurrency} ${x.date}`), ['EUR-EUR 2026-12-30', 'JPY-EUR 2026-12-30', 'CZK-EUR 2025-11-02', 'CZK-EUR 2026-11-05']);
   const v = look(live, [], list, rate, TODAY); assert.equal(v.goal, null); assert.deepEqual(v.living.missing, ['CZK']);
-});
-test('old savings: what is not in a box yet', () => {
-  const old = [{ id: 'x', month: '2026-11', currency: 'CZK', amount: 1000 }, { id: 'y', month: '2026-11', currency: 'JPY', amount: 7000 }];
-  assert.deepEqual(oldSavings(old, [mv('a', 'in', 400, 'CZK', { from: 'old' }), mv('a', 'in', 7000, 'JPY', { from: 'old' }), mv('a', 'in', 300)]).map((b) => [b.currency, b.amount]), [['CZK', 600]]);
 });
 test('money that was taken out again cannot lose its beginning', () => {
   const first = mv('a', 'in', 500), more = mv('a', 'in', 300), out = mv('a', 'out', 400);
