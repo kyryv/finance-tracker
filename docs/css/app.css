@@ -136,6 +136,15 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 1.25rem 3rem; }
 .suggest div { display: flex; align-items: center; gap: .6rem; min-height: 40px; padding: .2rem .6rem; border-radius: 6px; cursor: pointer; line-height: 1.2; } .suggest div:hover, .suggest [aria-selected=true] { background: var(--press); } .suggest [aria-selected=true] { box-shadow: inset 3px 0 var(--violet); }
 .suggest i { flex: none; width: 12px; height: 12px; border-radius: 3px; background: var(--c); }
 @media (prefers-color-scheme: dark) { .choices button:not([aria-selected=true]) { border-color: color-mix(in srgb, var(--c) 68%, #fff); background: color-mix(in srgb, var(--c) 45%, var(--paper)); } .about i { background: color-mix(in srgb, var(--c) 75%, #fff); } }
+/* value over time */
+dialog { --spent: #6a4bb0; } .val-pick { margin: .6rem 0 1rem; } .val-pick .field:not(.grow) { flex: 1 1 7rem; } .val-pick .grow { flex: 2 1 11rem; }
+.vals { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.4rem; margin-bottom: 1.1rem; } .val h3 { margin: 0; } .val .figure { margin: .1rem 0; } dialog .val h3 + p { margin-top: .1rem; }
+.line-plot { --high: 9rem; margin-bottom: 1rem; } .line-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; } .line-plot path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; } .line-plot .line { stroke: var(--spent); } .line-plot .wash { fill: var(--spent); opacity: .12; stroke: none; } .line-plot .grid i:last-child { background: var(--line); } .line-plot .grid .zero, .line-plot .grid .zero:last-child { background: var(--soft); }
+#val-at { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--soft); } #val-at i { position: absolute; left: .5px; width: 10px; height: 10px; border-radius: 50%; background: var(--spent); translate: -50% -50%; box-shadow: 0 0 0 2px var(--paper); }
+#val-day { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: crosshair; touch-action: pan-y; } .area:has(#val-day:focus-visible) { outline: 3px solid var(--violet); outline-offset: 6px; border-radius: 2px; }
+.ends { display: flex; justify-content: space-between; color: var(--soft); font-size: .875rem; }
+.lots { margin: .2rem 0 .8rem; } .lots li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .8rem; padding: .45rem 0; } .lots li + li { border-top: 1px solid var(--line); } .lots li > :last-child { grid-column: 1 / -1; }
+@media (prefers-color-scheme: dark) { dialog { --spent: #9277d6; } }
 .pick { display: flex; background: var(--page); border-radius: 8px; padding: 3px; }
 .pick button { border: 0; background: none; border-radius: 6px; padding: .3rem .75rem; min-height: 38px; color: var(--soft); white-space: nowrap; }
 .pick [aria-pressed=true] { background: var(--paper); color: var(--ink); font-weight: 650; box-shadow: 0 1px 2px rgb(34 28 51 / .2); }
@@ -156,7 +165,7 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 1.25rem 3rem; }
 dialog { border: 0; border-radius: 14px; background: var(--paper); color: var(--ink); width: min(36rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.3rem; }
 dialog::backdrop, #shade { background: rgb(20 14 36 / .5); }
 dialog form:not(.row, .adder, .mover) { display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); } dialog h3 { font-size: 1rem; margin-top: .4rem; } dialog h3 + p { margin-top: -.7rem; }
-dialog ul:not(.cats, .curs, .moves) { list-style: disc; padding-left: 1.2rem; }
+dialog ul:not(.cats, .curs, .moves, .lots) { list-style: disc; padding-left: 1.2rem; }
 .check { display: flex; gap: .7rem; align-items: start; background: var(--page); border-radius: 8px; padding: .75rem; } .check input { width: 20px; height: 20px; flex: none; accent-color: var(--violet); }
 .warn { background: var(--warn); border-radius: 8px; padding: .75rem; }
 .scroll { overflow-x: auto; } table { width: 100%; border-collapse: collapse; } th { font-weight: 500; color: var(--soft); } th, td { text-align: right; padding: .35rem .5rem; white-space: nowrap; border-bottom: 1px solid var(--line); } th:first-child, td:first-child { text-align: left; padding-left: 0; } tfoot td { font-weight: 700; border: 0; }
@@ -188,6 +197,7 @@ dialog ul:not(.cats, .curs, .moves) { list-style: disc; padding-left: 1.2rem; }
   .float { position: fixed; z-index: 10; left: .9rem; right: .9rem; bottom: calc(.9rem + env(safe-area-inset-bottom)); min-height: 50px; box-shadow: 0 6px 20px rgb(34 28 51 / .3); }
   #toast { bottom: 5.2rem; width: max-content; }
   dialog { padding: 1.1rem; } dialog th:nth-child(2), dialog td:nth-child(2) { display: none; } dialog th, dialog td { padding-inline: .25rem 0; }
+  .vals { grid-template-columns: 1fr; }
   .cats li { grid-template-columns: 26px 36px 1fr 6.6rem; } .cats li > :nth-child(5) { grid-column: 4; justify-self: end; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

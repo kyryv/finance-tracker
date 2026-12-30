@@ -13,6 +13,7 @@ import { makePicker } from './picker.js';
 import { suggest } from './suggest.js';
 import { spending, flow, windowOf, ringHtml, pointRing, flowHtml, flowNow, flowTable } from './charts.js';
 import { makeRates, overview, convert } from './rates.js';
+import { makePrices } from './prices.js';
 import { memory } from './memory.js';
 
 const $ = (id) => document.getElementById(id);
@@ -342,7 +343,12 @@ $('l-filter').onclick = (e) => { if (e.target.dataset.v !== undefined) { filter 
 $('l-search').oninput = (e) => { search = e.target.value; shown = PAGE; draw(); };
 
 // ---- boxes ----
-const boxes = boxView({ dialog, toast, rates, target: () => target });
+const prices = makePrices({
+  changed: () => draw(),
+  get: async (url) => { const res = await fetch(url, { signal: AbortSignal.timeout(20000) }); return { status: res.status, text: await res.text() }; },
+  storage: { load: (c) => { try { return JSON.parse(recall('prices.' + c)); } catch { return null; } }, save: (c, d) => remember('prices.' + c, JSON.stringify(d)) },
+});
+const boxes = boxView({ dialog, toast, rates, prices, target: () => target, refresh: () => draw(), memory: { load: () => recall('country'), save: (c) => remember('country', c) } });
 
 // ---- categories ----
 const kinds = [['surviving', 'Surviving'], ['living', 'Living'], ['income', 'Income']];

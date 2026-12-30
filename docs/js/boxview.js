@@ -1,6 +1,7 @@
 // The boxes on the screen: the panel, the window of one box, and its settings.
 import * as store from './store.js';
 import { look, contents, together, neededLater, neededRates, monthOfLiving } from './boxes.js';
+import { valueView } from './valueview.js';
 import { sameName, LIMITS } from './model.js';
 import { parseAmount, formatMoney, editable } from './money.js';
 import { today, monthLabel, dayLabel, monthNames, isDate, isMonth } from './dates.js';
@@ -18,8 +19,9 @@ const shortDate = (d) => `${d.length === 7 ? '' : `${+d.slice(8)} `}${short(d)} 
 const noRate = (list) => (list.length ? `<p class="soft">Not included, because there is no exchange rate: ${list.map(esc).join(', ')}.</p>` : '');
 const currencies = (more, chosen) => options([...new Set([...state.currencies, ...more])].map((c) => [c, c]), chosen);
 
-// app: { dialog, toast(text, action), rates, target() }
-export function boxView({ dialog, toast, rates, target }) {
+// app: { dialog, toast(text, action), rates, target(), prices, refresh(), memory }
+export function boxView({ dialog, toast, rates, target, ...app }) {
+  const value = valueView({ dialog, rates, target, ...app, back: (id) => open(id) });
   const rate = (a, b, d) => rates.rate(a, b, d);
   const see = (box) => look(box, state.moves, state.entries, rate, today());
   const show = (html) => { dialog.innerHTML = html; if (!dialog.open) dialog.showModal(); };
@@ -38,7 +40,7 @@ export function boxView({ dialog, toast, rates, target }) {
     if (!state.boxesReady) return;
     const all = together(state.boxes.map((b) => contents(state.moves, b.id)), target(), (a, b) => rate(a, b, today()));
     setHtml($('boxes'), `<div class="boxes-head"><h2>Boxes</h2><button type="button" class="quiet" data-new>New box</button></div>
-      ${state.boxes.length ? `<p class="boxes-sum"><b>${esc(money(all.amount, target(), all.exact))}</b> in all boxes</p>${rates.status === 'loading' && all.missing.length ? '<p class="soft">Loading exchange rates…</p>' : noRate(all.missing)}
+      ${state.boxes.length ? `<p class="boxes-sum"><b>${esc(money(all.amount, target(), all.exact))}</b> in all boxes</p>${state.moves.length ? '<button type="button" class="link" data-value>Value over time</button>' : ''}${rates.status === 'loading' && all.missing.length ? '<p class="soft">Loading exchange rates…</p>' : noRate(all.missing)}
       <ul>${state.boxes.map((b) => {
         const v = see(b), mixed = v.held.size > 1 || (v.held.size && !v.held.has(b.currency));
         return `<li><button type="button" class="crate" data-box="${esc(b.id)}"><span class="crate-name">${esc(b.name)}</span><b>${esc(money(v.now.amount, b.currency, v.now.exact))}</b>${bar(v)}<span class="soft">${esc(goalText(b, v))}</span>${b.by && !v.reached ? `<span class="soft by">by ${esc(dateText(b.by))}</span>` : ''}${mixed ? `<span class="soft holds">${esc(listed(v.held))}</span>` : ''}</button></li>`;
@@ -46,6 +48,7 @@ export function boxView({ dialog, toast, rates, target }) {
   }
   $('boxes').addEventListener('click', (e) => {
     if (e.target.closest('[data-new]')) return edit(null);
+    if (e.target.closest('[data-value]')) return value.open();
     const b = boxOf(e.target.closest('[data-box]')?.dataset.box);
     if (b) open(b.id);
   });
@@ -80,7 +83,7 @@ export function boxView({ dialog, toast, rates, target }) {
       </form>${error}
       <p class="soft">Money in a box is not counted as spent. When you pay with it, take it out here and add the expense too.</p>
       ${list.length ? `<h3>History</h3><ul class="moves">${list.map((m) => `<li><span>${esc(shortDate(m.date))}${m.note ? ` <span class="soft">${esc(m.note)}</span>` : ''}</span><b${m.type === 'in' ? ' class="in"' : ''}>${m.type === 'in' ? '+' : '−'}${esc(formatMoney(m.amount, m.currency))}</b><button type="button" class="quiet danger" data-gone="${esc(m.id)}" aria-label="Delete ${esc(formatMoney(m.amount, m.currency))}, ${esc(dateText(m.date))}">Delete</button></li>`).join('')}</ul>` : ''}
-      <form method="dialog" class="row end"><button type="button" class="quiet" id="v-edit">Edit box</button><button class="main">Done</button></form>`);
+      <form method="dialog" class="row end">${v.held.size ? '<button type="button" class="quiet" id="v-value">Value over time</button>' : ''}<button type="button" class="quiet" id="v-edit">Edit box</button><button class="main">Done</button></form>`);
     const turn = (to) => {
       way = to;
       $('v-way').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === to));
@@ -112,6 +115,7 @@ export function boxView({ dialog, toast, rates, target }) {
       toast(`Deleted ${formatMoney(m.amount, m.currency)}`, { label: 'Undo', run: () => { store.restoreMove(m); if (dialog.open) open(id); } });
     };
     $('v-edit').onclick = () => edit(id);
+    if (v.held.size) $('v-value').onclick = () => value.open(id);
   }
 
   // ---- name, goal, date ----
@@ -163,6 +167,6 @@ export function boxView({ dialog, toast, rates, target }) {
     };
   }
 
-  const needs = () => neededRates(state.boxes, state.moves, state.entries, today());
-  return { draw, needs };
+  const needs = () => [...neededRates(state.boxes, state.moves, state.entries, today()), ...value.needs()];
+  return { draw(setHtml) { draw(setHtml); value.draw(); }, needs };
 }
