@@ -29,6 +29,7 @@ export async function openImport(dialog, file, done) {
     addBalances.length && `<li>${many(addBalances.length, 'old savings balance', 'old savings balances')}, only kept for the backup. Your savings are in the boxes.</li>`,
     plan.addBoxes.length && `<li>${many(plan.addBoxes.length, 'box', 'boxes')}: ${plan.addBoxes.map((b) => esc(b.name)).join(', ')}</li>`,
     plan.addMoves.length && `<li>${many(plan.addMoves.length, 'time', 'times')} money was put in or taken out of a box</li>`,
+    plan.addRules.length && `<li>${many(plan.addRules.length, 'automatic choice', 'automatic choices')} for bank statements</li>`,
   ].filter(Boolean).join('');
   const skipped = problems.filter((p) => p.skipped).length;
 

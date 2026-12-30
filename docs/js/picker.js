@@ -4,7 +4,8 @@ import { colorStyle } from './colors.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export function makePicker(button, label, picked) {
+// signal: ends the listeners on the page, for a dropdown that does not stay.
+export function makePicker(button, label, picked, signal) {
   const list = document.createElement('div');
   list.className = 'choices'; list.popover = 'auto'; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', label);
   button.after(list);
@@ -33,8 +34,8 @@ export function makePicker(button, label, picked) {
     button.setAttribute('aria-expanded', e.newState === 'open');
     if (e.newState === 'open') (list.querySelector('[aria-selected=true]') || list.firstElementChild)?.focus();
   });
-  addEventListener('scroll', () => { if (list.matches(':popover-open')) place(); }, { passive: true });
-  addEventListener('resize', () => { if (list.matches(':popover-open')) place(); });
+  addEventListener('scroll', () => { if (list.matches(':popover-open')) place(); }, { passive: true, capture: true, signal }); // capture: also scrolling inside a window
+  addEventListener('resize', () => { if (list.matches(':popover-open')) place(); }, { signal });
   list.addEventListener('click', (e) => {
     const id = e.target.closest('[data-id]')?.dataset.id;
     if (id === undefined) return;

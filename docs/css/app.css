@@ -165,7 +165,7 @@ dialog { --spent: #6a4bb0; } .val-pick { margin: .6rem 0 1rem; } .val-pick .fiel
 dialog { border: 0; border-radius: 14px; background: var(--paper); color: var(--ink); width: min(36rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.3rem; }
 dialog::backdrop, #shade { background: rgb(20 14 36 / .5); }
 dialog form:not(.row, .adder, .mover) { display: grid; gap: .8rem; grid-template-columns: minmax(0, 1fr); } dialog h3 { font-size: 1rem; margin-top: .4rem; } dialog h3 + p { margin-top: -.7rem; }
-dialog ul:not(.cats, .curs, .moves, .lots) { list-style: disc; padding-left: 1.2rem; }
+dialog ul:not(.cats, .curs, .moves, .lots, .pays, .rules) { list-style: disc; padding-left: 1.2rem; }
 .check { display: flex; gap: .7rem; align-items: start; background: var(--page); border-radius: 8px; padding: .75rem; } .check input { width: 20px; height: 20px; flex: none; accent-color: var(--violet); }
 .warn { background: var(--warn); border-radius: 8px; padding: .75rem; }
 .scroll { overflow-x: auto; } table { width: 100%; border-collapse: collapse; } th { font-weight: 500; color: var(--soft); } th, td { text-align: right; padding: .35rem .5rem; white-space: nowrap; border-bottom: 1px solid var(--line); } th:first-child, td:first-child { text-align: left; padding-left: 0; } tfoot td { font-weight: 700; border: 0; }
@@ -175,6 +175,14 @@ dialog ul:not(.cats, .curs, .moves, .lots) { list-style: disc; padding-left: 1.2
 .grip { width: 30px; height: 44px; border: 0; padding: 0; background: none; color: var(--soft); cursor: grab; touch-action: none; border-radius: 6px; display: grid; place-items: center; } .grip:hover { background: var(--press); } .grip svg { width: 12px; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
 .cats .moving { position: relative; z-index: 1; background: var(--press); border-radius: 8px; box-shadow: 0 0 0 2px var(--violet), 0 8px 20px rgb(34 28 51 / .25); } .cats .moving .grip { cursor: grabbing; } dialog h3 + .cats { margin-bottom: .8rem; }
 .cats li { display: grid; grid-template-columns: 30px 36px 1fr 8rem 5.6rem; gap: .5rem; align-items: center; padding: .25rem 0; } .cats .quiet { padding: .5rem; }
+dialog.wide { width: min(44rem, calc(100vw - 2rem)); } .wide h3 { margin-top: 1.1rem; } .wide h3 + p { margin-top: 0; } .wide h3 .soft { font-weight: 400; }
+.pays > li { padding: .8rem 0; border-bottom: 1px solid var(--line); } .pays p { margin: .15rem 0; overflow-wrap: anywhere; }
+.pay-top { display: flex; gap: .7rem; align-items: center; } .pay-day { flex: 0 0 4.1rem; } .pay-name { flex: 1; min-width: 0; min-height: 40px; font-weight: 650; border: 1px solid var(--line); border-radius: 8px; padding-inline: .6rem; background: none; color: inherit; } .pay-top .sum { white-space: nowrap; }
+.pays > li > p { padding-left: 4.8rem; } .pay-pick { display: flex; gap: .6rem; align-items: center; margin-top: .5rem; padding-left: 4.8rem; } .pay-pick .picker { flex: 0 1 16rem; } .no .pay-top { opacity: .62; }
+.always { min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: none; padding: .25rem .9rem; } .always:hover:enabled:not([aria-pressed=true]) { background: var(--press); } .always:disabled { opacity: .5; cursor: default; }
+.always[aria-pressed=true] { background: var(--violet); border-color: var(--violet); color: var(--on-violet); font-weight: 650; } .always[aria-pressed=true]::before { content: '✓ '; }
+.pay-end { position: sticky; bottom: -1.3rem; margin: 0 -1.3rem -1.3rem; padding: .8rem 1.3rem 1.1rem; background: var(--paper); border-top: 1px solid var(--line); display: flex; gap: 1rem; align-items: center; justify-content: space-between; } .pay-end .row { flex: none; }
+.rules li { display: grid; grid-template-columns: 1fr 1fr auto; gap: .7rem; align-items: center; min-height: 56px; padding: .3rem 0; } .rules li + li { border-top: 1px solid var(--line); } .rules li > * { min-width: 0; overflow-wrap: anywhere; } .rules .about { grid-column: auto; }
 
 #toast { position: fixed; left: 50%; bottom: 1.5rem; translate: -50% 0; z-index: 30; background: var(--ink); color: var(--page); border-radius: 10px; padding: .7rem 1rem; display: flex; gap: 1rem; align-items: center; max-width: calc(100vw - 2rem); }
 #toast button { border: 0; background: none; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; padding: .2rem; }
@@ -198,6 +206,7 @@ dialog ul:not(.cats, .curs, .moves, .lots) { list-style: disc; padding-left: 1.2
   #toast { bottom: 5.2rem; width: max-content; }
   dialog { padding: 1.1rem; } dialog th:nth-child(2), dialog td:nth-child(2) { display: none; } dialog th, dialog td { padding-inline: .25rem 0; }
   .vals { grid-template-columns: 1fr; }
+  .pays > li > p, .pay-pick { padding-left: 0; } .pay-day { flex-basis: auto; } .pay-pick .picker { flex: 1 1 0; min-width: 0; } .always { min-height: 48px; padding-inline: .7rem; } .pay-end { bottom: -1.1rem; margin: 0 -1.1rem -1.1rem; padding: .7rem 1.1rem 1rem; flex-direction: column; align-items: stretch; gap: .5rem; } .pay-end p { font-size: .9375rem; }
   .cats li { grid-template-columns: 26px 36px 1fr 6.6rem; } .cats li > :nth-child(5) { grid-column: 4; justify-self: end; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

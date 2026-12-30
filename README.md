@@ -19,17 +19,21 @@ Monthly consumer prices come from the [International Monetary Fund](https://data
 
 ## Import
 
-Menu → Import a file reads two kinds of `.json` files:
+Menu → Import a file reads a card statement from PrivatBank (Excel, `.xlsx`, from Privat24), an account statement from MONETA Money Bank (PDF) and two kinds of `.json` files:
 
 - the backup of the [old app](https://github.com/kyryv/finance_tracking) (`version: 1`), with all amounts in CZK
-- the backup of this app (`version: 2`): `{ app: "finance-tracker", version: 2, entries, categories, balances }`; the items are described in `docs/js/model.js`
+- the backup of this app (`version: 2`): `{ app: "finance-tracker", version: 2, entries, categories, balances, boxes, moves, rules, currencies }`; the items are described in `docs/js/model.js`
 
 The app shows what will be added before it saves. Importing a file again adds only what is new, and an import never deletes anything.
+
+A statement is read on the device (`docs/js/xlsx.js`, `docs/js/pdf.js`, `docs/js/statement.js`, `docs/js/moneta.js`) and never uploaded; only the entries you add are saved. Every payment gets a category or is left out. “Always like this” saves the choice for that name, in `rules`; Menu → Automatic choices removes it. `tests/tools/make-xlsx.mjs` and `moneta-page.mjs` make statements with invented payments.
+
+In a PDF, text that is covered in the picture of the page (a drawn mark, a black or white box) is thrown away, although it is still inside the file. From MONETA only the table of payments, its totals and the currency are used. The app compares its result with the totals the bank printed. PDFs are read with [PDF.js](https://github.com/mozilla/pdf.js) (Apache 2.0, `docs/vendor/pdfjs/`), which is loaded only when it is needed.
 
 ## Firebase
 
 `docs/firebase-config.js` points to the project of the old app. `firestore.rules` contains the rules of both apps, because a project has only one set. After a change: [Firebase console](https://console.firebase.google.com/) → the project → Firestore Database → Rules → replace everything with the file → Publish.
 
-Never commit backup files: they are personal data. `.gitignore` leaves out `finance-backup-*.json`.
+Never commit backup files or bank statements: they are personal data. `.gitignore` leaves out `finance-backup-*.json`, Excel files and PDFs.
 
 The fonts are Sofia Sans and Commissioner, under the SIL Open Font License (`docs/fonts/`).

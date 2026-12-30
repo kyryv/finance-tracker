@@ -8,6 +8,8 @@
 // box:      { id, name, currency, goalAmount (0 = none), goalMonths (0 = none; months of living), goalGroup: 'all'|'surviving',
 //             by (date or ''), sort }
 // move:     { id, box (id), type: 'in'|'out', date, amount, currency, note, from: 'old'|'' (savings of the old app), createdAt }
+// rule:     { id, type: 'expense'|'income', match (see keyOf in statement.js), label (name from the bank), category (id, or 'skip'),
+//             what ('' = the name from the bank) }: “Always like this” for bank statements
 // settings: { id: 'currencies', codes: ['UAH', …] }: the currencies offered in the form; { id: 'boxes', started }: the first boxes were made
 // balance:  { id: '2026-11_CZK', month, currency, amount } (month-end savings from the old app; kept and in the backup, not shown)
 import { isDate, isMonth, monthOf } from './dates.js';
@@ -28,6 +30,7 @@ function hash(text) {
   b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
 }
+export const shortId = hash;
 const plain = (name) => name.trim().toLowerCase();
 export const categoryId = (type, name) => 'c-' + hash(`${type}|${plain(name)}`);
 export const sameName = (a, b) => plain(a) === plain(b);
@@ -71,6 +74,11 @@ export function readBox(id, d) {
 export function readMove(id, d) {
   if (!d || !['in', 'out'].includes(d.type) || typeof d.box !== 'string' || !d.box || !isDate(d.date) || !whole(d.amount) || !isCurrency(d.currency)) return null;
   return { id, box: d.box, type: d.type, date: d.date, amount: d.amount, currency: d.currency, note: typeof d.note === 'string' ? d.note : '', from: d.from === 'old' ? 'old' : '', createdAt: Number(d.createdAt) || 0 };
+}
+
+export function readRule(id, d) {
+  if (!d || !['expense', 'income'].includes(d.type) || typeof d.match !== 'string' || !d.match || typeof d.category !== 'string' || !d.category) return null;
+  return { id, type: d.type, match: d.match, label: typeof d.label === 'string' && d.label ? d.label : d.match, category: d.category, what: typeof d.what === 'string' ? d.what : '' };
 }
 
 // Newest first. Inside a month, entries without a day come last.

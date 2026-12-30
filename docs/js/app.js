@@ -6,6 +6,7 @@ import { COLORS, colorStyle, freeColor } from './colors.js';
 import * as store from './store.js';
 import { makeBackup } from './importer.js';
 import { openImport } from './importview.js';
+import { kindOf, openStatement, openRules } from './bankview.js';
 import { noteHtml, totalHtml } from './notes.js';
 import { sortable } from './order.js';
 import { boxView } from './boxview.js';
@@ -79,7 +80,7 @@ function draw() {
   $('m-next').disabled = month === 'all' || month >= all[0];
 
   const here = month === 'all' ? state.entries : state.entries.filter((e) => monthOf(e.date) === month);
-  setHtml($('notes'), here.length ? notesHtml(here) : `<p class="empty">${state.entries.length ? `Nothing in ${month === 'all' ? 'any month' : monthLabel(month)} yet.` : 'Add your first entry, or choose Menu, then “Import a file” to bring in the backup of the old app.'}</p>`);
+  setHtml($('notes'), here.length ? notesHtml(here) : `<p class="empty">${state.entries.length ? `Nothing in ${month === 'all' ? 'any month' : monthLabel(month)} yet.` : 'Add your first entry, or choose Menu, then “Import a file” to bring in a bank statement or a backup.'}</p>`);
   ensureRates();
   drawCharts(here, all);
   drawList(here);
@@ -429,7 +430,13 @@ $('menu-btn').onclick = () => menu($('menu').hidden);
 document.addEventListener('click', (e) => { if (!e.target.closest('.menu') || e.target.closest('#menu')) menu(false); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dialog.open) { if (!$('menu').hidden) menu(false); else closeForm(); } });
 $('do-import').onclick = () => { $('file').value = ''; $('file').click(); };
-$('file').onchange = () => { const f = $('file').files[0]; if (f) openImport(dialog, f, (text, m) => { toast(text); if (m) showMonth(m); }); };
+$('file').onchange = async () => {
+  const f = $('file').files[0];
+  if (!f) return;
+  const done = (text, m, undo) => { toast(text, undo && { label: 'Undo', run: undo }); if (m) showMonth(m); }, kind = await kindOf(f);
+  if (kind) openStatement(dialog, f, kind, done); else openImport(dialog, f, done);
+};
+$('do-rules').onclick = () => openRules(dialog);
 $('do-backup').onclick = () => {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(makeBackup(state), null, 1)], { type: 'application/json' }));

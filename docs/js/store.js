@@ -1,11 +1,11 @@
 // The data the screen shows, and every change to it.
 import { isCurrency, START_CURRENCIES } from './money.js';
 import { START_BOXES } from './boxes.js';
-import { readEntry, readCategory, readBalance, readBox, readMove, byNewest, byOrder, DEFAULT_CATEGORIES } from './model.js';
+import { readEntry, readCategory, readBalance, readBox, readMove, readRule, byNewest, byOrder, DEFAULT_CATEGORIES } from './model.js';
 
-const COLS = { entries: [readEntry, byNewest], categories: [readCategory, byOrder], balances: [readBalance, null], boxes: [readBox, byOrder], moves: [readMove, byNewest], settings: [(id, d) => ({ id, ...d }), null] };
+const COLS = { entries: [readEntry, byNewest], categories: [readCategory, byOrder], balances: [readBalance, null], boxes: [readBox, byOrder], moves: [readMove, byNewest], rules: [readRule, (a, b) => a.label.localeCompare(b.label)], settings: [(id, d) => ({ id, ...d }), null] };
 const NEEDED = ['entries', 'categories', 'balances']; // the app opens without the rest, for example offline after an update
-const EMPTY = () => ({ entries: [], categories: [], balances: [], boxes: [], moves: [], boxesReady: false, settings: [], currencies: [...START_CURRENCIES], ready: false, pending: false, damaged: 0 });
+const EMPTY = () => ({ entries: [], categories: [], balances: [], boxes: [], moves: [], rules: [], boxesReady: false, settings: [], currencies: [...START_CURRENCIES], ready: false, pending: false, damaged: 0 });
 const BATCH = 400; // Firestore takes 500 writes at once
 
 export const state = EMPTY();
@@ -97,5 +97,6 @@ export const restoreBox = ({ box, moves }) => write([put('boxes')(box), ...moves
 export const addMove = (fields) => write([put('moves')({ id: newId(), note: '', from: '', ...fields, createdAt: Date.now() })]);
 export const removeMove = (id) => write([{ do: 'delete', col: 'moves', id }]);
 export const restoreMove = (m) => write([put('moves')(m)]);
+export const removeRule = (id) => write([{ do: 'delete', col: 'rules', id }]);
 export const saveCurrencies = (codes) => write([{ do: 'set', col: 'settings', id: 'currencies', data: { codes } }]);
 export const removeCategory = (id) => write([{ do: 'delete', col: 'categories', id }]);

@@ -6,7 +6,7 @@
 import { isMonth, makeDate, daysIn, monthLabel } from './dates.js';
 import { isCurrency, toMinor } from './money.js';
 import { freeColor } from './colors.js';
-import { categoryId, sameName, readEntry, readCategory, readBalance, readBox, readMove, LIMITS } from './model.js';
+import { categoryId, sameName, readEntry, readCategory, readBalance, readBox, readMove, readRule, LIMITS } from './model.js';
 
 export const OLD_CURRENCY = 'CZK';
 const FIELDS = ['type', 'date', 'what', 'amount', 'currency', 'toAmount', 'toCurrency', 'category', 'group', 'note'];
@@ -16,7 +16,7 @@ const safeId = (v) => String(v).replace(/[^\w-]/g, '_').slice(0, 100);
 
 export function readFile(source) {
   let json;
-  try { json = JSON.parse(source.replace(/^\uFEFF/, '')); } catch { throw new Error('This file cannot be read. Choose the .json file made by "Download backup".'); }
+  try { json = JSON.parse(source.replace(/^\uFEFF/, '')); } catch { throw new Error('This file cannot be read. Choose a statement from PrivatBank (Excel) or MONETA (PDF), or the .json file made by "Download backup".'); }
   if (json?.app !== 'finance-tracker') throw new Error('This is not a Finance Tracker backup. Choose the .json file made by "Download backup".');
   if (Array.isArray(json.transactions)) return readOld(json);
   if (json.version === 2 && Array.isArray(json.entries)) return readOwn(json);
@@ -80,7 +80,7 @@ function readOwn(json) {
   return { from: 'own', savedAt: json.exportedAt, problems,
     entries: read(json.entries, readEntry, 'Entry'), categories: read(json.categories, readCategory, 'Category'),
     balances: read(json.balances, readBalance, 'Savings balance'),
-    boxes: read(json.boxes, readBox, 'Box'), moves: read(json.moves, readMove, 'Box entry'),
+    boxes: read(json.boxes, readBox, 'Box'), moves: read(json.moves, readMove, 'Box entry'), rules: read(json.rules, readRule, 'Automatic choice'),
     currencies: Array.isArray(json.currencies) ? json.currencies.filter(isCurrency) : [] };
 }
 
@@ -122,13 +122,14 @@ export function makePlan(file, here) {
   const boxes = new Map((here.boxes || []).map((b) => [b.id, b])), moves = new Set((here.moves || []).map((m) => m.id));
   const addBoxes = (file.boxes || []).filter((b) => !boxes.has(b.id)), changedBoxes = (file.boxes || []).filter((b) => boxes.has(b.id) && differs(boxes.get(b.id), b, BOX));
   const known = new Set([...boxes.keys(), ...addBoxes.map((b) => b.id)]), addMoves = (file.moves || []).filter((m) => !moves.has(m.id) && known.has(m.box));
+  const rules = new Set((here.rules || []).map((r) => r.id)), addRules = (file.rules || []).filter((r) => !rules.has(r.id)).map((r) => ({ ...r, category: target.get(r.category) ?? r.category }));
   const addCurrencies = (file.currencies || []).filter((c) => here.currencies && !here.currencies.includes(c));
-  return { currencies: addCurrencies.length ? [...here.currencies, ...addCurrencies] : null, add, same, changed, addCategories, addBalances, changedBalances, addBoxes, changedBoxes, addMoves, problems: file.problems };
+  return { currencies: addCurrencies.length ? [...here.currencies, ...addCurrencies] : null, add, same, changed, addCategories, addBalances, changedBalances, addBoxes, changedBoxes, addMoves, addRules, problems: file.problems };
 }
 
 export function planOps(plan, { replace = false } = {}) {
   const set = (col) => ({ id, ...data }) => ({ do: 'set', col, id, data });
-  const ops = [...plan.addCategories.map(set('categories')), ...plan.add.map(set('entries')), ...plan.addBalances.map(set('balances')), ...plan.addBoxes.map(set('boxes')), ...plan.addMoves.map(set('moves'))];
+  const ops = [...plan.addCategories.map(set('categories')), ...plan.add.map(set('entries')), ...plan.addBalances.map(set('balances')), ...plan.addBoxes.map(set('boxes')), ...plan.addMoves.map(set('moves')), ...plan.addRules.map(set('rules'))];
   if (plan.currencies) ops.push({ do: 'set', col: 'settings', id: 'currencies', data: { codes: plan.currencies } });
   if (replace) {
     ops.push(...plan.changed.map(({ mine, file }) => set('entries')({ ...file, createdAt: mine.createdAt })));
@@ -139,5 +140,5 @@ export function planOps(plan, { replace = false } = {}) {
 
 export const makeBackup = (here, now = new Date()) => ({
   app: 'finance-tracker', version: 2, exportedAt: now.toISOString(),
-  entries: here.entries, categories: here.categories, balances: here.balances, boxes: here.boxes, moves: here.moves, currencies: here.currencies,
+  entries: here.entries, categories: here.categories, balances: here.balances, boxes: here.boxes, moves: here.moves, rules: here.rules, currencies: here.currencies,
 });
