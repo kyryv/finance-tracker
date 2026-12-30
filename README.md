@@ -15,6 +15,8 @@ npm test                 # or: node --test tests/*.test.mjs
 
 Daily rates come from [Frankfurter](https://frankfurter.dev/) (central banks, no key). Each entry is converted with the rate of its own day; only the original amount is stored. The app asks for currency codes and whole years, never for anything about the entries, and keeps the rates on the device.
 
+Monthly consumer prices come from the [International Monetary Fund](https://data.imf.org/) (no key), only when “Value over time” is open. The app asks for a country and a year.
+
 ## Import
 
 Menu → Import a file reads two kinds of `.json` files:
