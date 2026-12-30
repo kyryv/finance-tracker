@@ -46,6 +46,6 @@ export async function readPdf(buffer) {
   } catch (e) {
     if (e.name === 'PasswordException') throw new Error('This PDF is locked with a password. Save a copy without the password and choose that file.');
     if (e.message?.startsWith('This PDF')) throw e;
-    console.error(e); throw new Error('This PDF cannot be read. Download it from the bank again.');
+    console.error(e); throw new Error('This PDF cannot be read. Download it again.');
   } finally { task.destroy(); }
 }

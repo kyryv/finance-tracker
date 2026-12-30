@@ -6,7 +6,7 @@ import { COLORS, colorStyle, freeColor } from './colors.js';
 import * as store from './store.js';
 import { makeBackup } from './importer.js';
 import { openImport } from './importview.js';
-import { kindOf, openStatement, openRules } from './bankview.js';
+import { kindOf, openStatements, openRules } from './bankview.js';
 import { noteHtml, totalHtml } from './notes.js';
 import { sortable } from './order.js';
 import { boxView } from './boxview.js';
@@ -430,17 +430,18 @@ $('menu-btn').onclick = () => menu($('menu').hidden);
 document.addEventListener('click', (e) => { if (!e.target.closest('.menu') || e.target.closest('#menu')) menu(false); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dialog.open) { if (!$('menu').hidden) menu(false); else closeForm(); } });
 $('do-import').onclick = () => { $('file').value = ''; $('file').click(); };
-// Several files: one window after the other
-$('file').onchange = async () => { for (const f of [...$('file').files]) { 
-  await openFile(f);
-  if (!dialog.open) continue;
-  if (!toast.box.hidden) dialog.append(toast.box); // “Undo” of the file before
-  await new Promise((r) => dialog.addEventListener('close', r, { once: true }));
-} };
-async function openFile(f) {
-  const done = (text, m, undo) => { toast(text, undo && { label: 'Undo', run: undo }); if (m) showMonth(m); }, kind = await kindOf(f);
-  await (kind ? openStatement(dialog, f, kind, done) : openImport(dialog, f, done));
-}
+// Statements and invoices are shown together in one window, which also says when a file cannot be read. A backup has its own window, after that.
+$('file').onchange = async () => {
+  const files = await Promise.all([...$('file').files].map(async (file) => ({ file, kind: await kindOf(file).catch(() => 'pdf') }))), papers = files.filter((f) => f.kind);
+  const done = (text, m, undo) => { toast(text, undo && { label: 'Undo', run: undo }); if (m) showMonth(m); };
+  const closed = async () => { if (dialog.open) await new Promise((r) => dialog.addEventListener('close', r, { once: true })); };
+  if (papers.length) { await openStatements(dialog, papers, done); await closed(); }
+  for (const { file } of files.filter((f) => !f.kind)) {
+    await openImport(dialog, file, done);
+    if (dialog.open && !toast.box.hidden) dialog.append(toast.box); // “Undo” of the window before
+    await closed();
+  }
+};
 $('do-rules').onclick = () => openRules(dialog);
 $('do-backup').onclick = () => {
   const a = document.createElement('a');

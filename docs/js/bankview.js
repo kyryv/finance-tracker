@@ -4,7 +4,7 @@ import { readXlsx } from './xlsx.js';
 import { readPdf } from './pdf.js';
 import { readMoneta } from './moneta.js';
 import { readAlza, isAlza } from './alza.js';
-import { readPrivat, prepare, paidAs, statementOps, alike, SKIP } from './statement.js';
+import { readPrivat, combine, statementOps, alike, SKIP } from './statement.js';
 import { makePicker } from './picker.js';
 import { colorStyle } from './colors.js';
 import { formatMoney } from './money.js';
@@ -21,47 +21,62 @@ export async function kindOf(file) {
   return a === 0x50 && b === 0x4b ? 'xlsx' : a === 0xd0 && b === 0xcf ? 'xls' : a === 0x25 && b === 0x50 && c === 0x44 && d === 0x46 ? 'pdf' : '';
 }
 
-// done(text, month, undo) after the payments were added
-export async function openStatement(dialog, file, kind, done) {
+async function read(file, kind) {
+  if (kind === 'xls') throw new Error('This is an old Excel file (.xls). Open it in Excel, save it as .xlsx, and choose that file.');
+  if (kind === 'xlsx') return readPrivat(await readXlsx(await file.arrayBuffer()));
+  const pages = await readPdf(await file.arrayBuffer());
+  return isAlza(pages) ? readAlza(pages) : readMoneta(pages);
+}
+
+// chosen: [{ file, kind }], all shown in one window. done(text, month, undo) after the payments were added
+export async function openStatements(dialog, chosen, done) {
   const show = (html) => { dialog.innerHTML = html; if (!dialog.open) dialog.showModal(); dialog.scrollTop = 0; };
-  let data;
-  try {
-    if (kind === 'xls') throw new Error('This is an old Excel file (.xls). Open it in Excel, save it as .xlsx, and choose that file.');
-    if (kind === 'pdf') show('<h2>Reading the file…</h2>');
-    const pages = kind === 'pdf' && await readPdf(await file.arrayBuffer());
-    data = !pages ? readPrivat(await readXlsx(await file.arrayBuffer())) : isAlza(pages) ? readAlza(pages) : readMoneta(pages);
-    if (kind === 'pdf' && !dialog.open) return; // closed while reading
-  } catch (e) {
-    show(`<form method="dialog"><h2>This file was not imported</h2><p>${esc(e.message)}</p><div class="row end"><button class="main">Close</button></div></form>`);
+  const data = [], failed = [], several = chosen.length > 1;
+  for (const [i, { file, kind }] of chosen.entries()) {
+    show(`<h2>${several ? `Reading file ${i + 1} of ${chosen.length}…` : 'Reading the file…'}</h2>`);
+    try { data.push({ ...await read(file, kind), kind }); } catch (e) { failed.push({ name: file.name, text: /^Not(Readable|Found)Error$/.test(e.name) ? 'This file could not be opened. It was changed or moved. Choose it again.' : e.message }); }
+    if (!dialog.open) return; // closed while reading
+  }
+  if (!data.length) {
+    show(`<form method="dialog"><h2>${several ? 'These files were' : 'This file was'} not imported</h2>${failed.map((f) => `<p>${several ? `<b>${esc(f.name)}</b><br>` : ''}${esc(f.text)}</p>`).join('')}<div class="row end"><button class="main">Close</button></div></form>`);
     return;
   }
-  // An order: the bank may already have it as one payment
-  const { order } = data, [one, more] = order ? ['product', 'products'] : ['payment', 'payments'];
-  const old = order && !data.payments.some((p) => state.entries.some((e) => e.id === p.id)) ? paidAs(order, state.entries) : null;
-  const { items, known } = prepare(data.payments, old ? { ...state, entries: state.entries.filter((e) => e !== old) } : state), stop = new AbortController();
-  if (old && data.checked) for (const it of items) if (it.state === 'open' && state.categories.some((c) => c.id === old.category && c.type === 'expense')) Object.assign(it, { category: old.category, state: 'filled', why: 'The category of the payment it replaces. Please check.' });
+  const { files, items } = combine(data, state), stop = new AbortController();
+  const wordsOf = (f) => (f.order ? ['product', 'products'] : ['payment', 'payments']);
+  const [one, more] = files.every((f) => !f.order === !files[0].order) ? wordsOf(files[0]) : ['item', 'items'];
   const day = (date) => (date.length === 7 ? monthNames[date.slice(5) - 1] : `${+date.slice(8)} ${monthNames[date.slice(5, 7) - 1].slice(0, 3)}`);
   const row = (it) => `<li data-i="${items.indexOf(it)}">
-      <div class="pay-top"><span class="pay-day">${day(it.date)}</span><input class="pay-name" value="${esc(it.what)}" maxlength="${LIMITS.what}" aria-label="Name of this ${one}"><b class="sum${it.type === 'income' ? ' in' : ''}">${it.type === 'income' ? '+' : '−'}${esc(formatMoney(it.amount, it.currency))}</b></div>
+      <div class="pay-top"><span class="pay-day">${day(it.date)}</span><input class="pay-name" value="${esc(it.what)}" maxlength="${LIMITS.what}" aria-label="Name"><b class="sum${it.type === 'income' ? ' in' : ''}">${it.type === 'income' ? '+' : '−'}${esc(formatMoney(it.amount, it.currency))}</b></div>
       <p class="soft">${[it.kind, it.text !== it.what && it.text !== it.kind && it.text, it.message, it.shopAmount && `paid as ${formatMoney(it.shopAmount, it.shopCurrency)}`].filter(Boolean).map(esc).join(' – ')}</p>
       ${it.why ? `<p class="pay-why">${esc(it.why)}</p>` : ''}
       <div class="pay-pick"><button type="button" class="picker"></button><button type="button" class="always" aria-pressed="false">Always like this</button></div>
-      <p class="soft pay-once" hidden>Only this ${one} is different. To forget the saved choice, open Menu, then Automatic choices.</p></li>`;
-  const part = (kind, title, about) => { const list = items.filter((it) => it.state === kind); return list.length ? `<h3>${title} <span class="soft">${list.length}</span></h3>${about ? `<p class="soft">${about}</p>` : ''}<ul class="pays${order ? ' goods' : ''}" aria-label="${title}">${list.map(row).join('')}</ul>` : ''; };
-  show(`<h2>${esc(data.title || `${data.bank} statement`)}</h2>
-    ${order ? `<p>${day(order.date)} ${order.date.slice(0, 4)}, ${esc(formatMoney(order.total, order.currency))}${order.cash ? ', paid in cash' : ''}</p>` : ''}
-    ${known ? `<p class="soft">${many(known, `${one} is`, `${more} are`)} already in your entries and not shown.</p>` : ''}
-    ${data.checked ? `<p class="soft">${order ? 'All products were read. The total is the same as in the invoice.' : `All ${data.payments.length} payments were read. The sums are the same as in the statement.`}</p>` : ''}
-    ${data.check ? `<div class="warn"><b>Something may be missing</b><p>${esc(data.check)}</p></div>` : ''}
-    ${data.problems.length ? `<div class="warn"><b>${kind === 'pdf' ? 'Please check' : `${many(data.problems.length, 'row', 'rows')} could not be read`}</b><ul>${data.problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>` : ''}
-    ${old ? `<label class="check"><input type="checkbox" id="pay-old"${data.checked ? ' checked' : ''}><span><b>Replace “${esc(old.what)}”, ${day(old.date)}, ${esc(formatMoney(old.amount, old.currency))}.</b> It looks like the payment for this order. If you keep both, the money counts twice.</span></label>` : ''}
-    ${items.length ? `<p class="soft">Press “Always like this” and next time the same ${one} gets this name and category by itself.</p>` : `<p>There is nothing new in this ${order ? 'invoice' : 'statement'}.</p>`}
-    ${part('open', 'Choose a category')}${part('filled', 'Filled in for you')}${part('out', 'Left out', 'Choose a category if you want to add one of these.')}
+      <p class="soft pay-once" hidden>Only this one is different. To forget the saved choice, open Menu, then Automatic choices.</p></li>`;
+  const list = (f, state, title, about = '') => {
+    const some = f.items.filter((it) => state.includes(it.state)), h = several ? 'h4' : 'h3';
+    return some.length ? `${title ? `<${h}>${title} <span class="soft">${some.length}</span></${h}>` : ''}${about ? `<p class="soft">${about}</p>` : ''}<ul class="pays${f.order ? ' goods' : ''}" aria-label="${title || 'To add'}">${some.map(row).join('')}</ul>` : '';
+  };
+  const part = (f, n) => {
+    const [a, b] = wordsOf(f), title = esc(f.title || `${f.bank} statement`), about = f.order && `${day(f.order.date)} ${f.order.date.slice(0, 4)}, ${esc(formatMoney(f.order.total, f.order.currency))}${f.order.cash ? ', paid in cash' : ''}`;
+    return `${several ? `<h3 class="pay-file">${title}${about ? `<span class="soft">${about}</span>` : ''}</h3>` : about ? `<p>${about}</p>` : ''}
+    ${f.known ? `<p class="soft">${many(f.known, `${a} is`, `${b} are`)} already in your entries and not shown.</p>` : ''}
+    ${f.twice ? `<p class="soft">${many(f.twice, `${a} is`, `${b} are`)} also in another file you chose, and only shown there.</p>` : ''}
+    ${f.checked ? `<p class="soft">${f.order ? 'All products were read. The total is the same as in the invoice.' : `All ${f.payments.length} payments were read. The sums are the same as in the statement.`}</p>` : ''}
+    ${f.check ? `<div class="warn"><b>Something may be missing</b><p>${esc(f.check)}</p></div>` : ''}
+    ${f.problems.length ? `<div class="warn"><b>${f.kind === 'pdf' ? 'Please check' : `${many(f.problems.length, 'row', 'rows')} could not be read`}</b><ul>${f.problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>` : ''}
+    ${f.old ? `<label class="check"><input type="checkbox" class="pay-old" data-f="${n}"${f.checked ? ' checked' : ''}><span><b>Replace “${esc(f.old.what)}”, ${day(f.old.date)}, ${esc(formatMoney(f.old.amount, f.old.currency))}.</b> It looks like the payment for this order. If you keep both, the money counts twice.</span></label>` : ''}
+    ${f.items.length ? '' : `<p>There is nothing new in this ${f.order ? 'invoice' : 'statement'}.</p>`}
+    ${several ? list(f, ['open', 'filled'], '') : `${items.length ? tip : ''}${list(f, ['open'], 'Choose a category')}${list(f, ['filled'], 'Filled in for you')}`}${list(f, ['out'], 'Left out', 'Choose a category if you want to add one of these.')}`;
+  };
+  const tip = `<p class="soft">Press “Always like this” and next time the same ${one} gets this name and category by itself.</p>`;
+  show(`<h2>${several ? `Import ${many(files.length, 'file', 'files')}` : esc(files[0].title || `${files[0].bank} statement`)}</h2>
+    ${failed.length ? `<div class="warn"><b>${many(failed.length, 'file was', 'files were')} not imported</b><ul>${failed.map((f) => `<li>${esc(f.name)}: ${esc(f.text)}</li>`).join('')}</ul></div>` : ''}
+    ${several && items.length ? tip : ''}${files.map(part).join('')}
     <div class="pay-end"><p id="pay-sum" role="status"></p><div class="row end"><button type="button" class="quiet" id="pay-no">${items.length ? 'Cancel' : 'Close'}</button>${items.length ? '<button type="button" class="main" id="pay-go">Add</button>' : ''}</div></div>`);
   dialog.classList.add('wide');
   let touched = false;
-  const replaces = () => !!dialog.querySelector('#pay-old')?.checked;
-  dialog.querySelector('#pay-old')?.addEventListener('change', () => { touched = true; draw(); });
+  // The files whose products take the place of a payment
+  const replacing = () => [...dialog.querySelectorAll('.pay-old:checked')].map((box) => files[box.dataset.f]);
+  dialog.querySelectorAll('.pay-old').forEach((box) => box.addEventListener('change', () => { touched = true; draw(); }));
 
   const views = new Map([...dialog.querySelectorAll('.pays > li')].map((li) => {
     const it = items[li.dataset.i], name = li.querySelector('.pay-name'), always = li.querySelector('.always'), once = li.querySelector('.pay-once');
@@ -91,20 +106,20 @@ export async function openStatement(dialog, file, kind, done) {
   function draw() {
     views.forEach((run) => run());
     if (!items.length) return;
-    const add = items.filter((it) => it.category && it.category !== SKIP), open = items.filter((it) => !it.category).length, rules = statementOps(items, state).filter((o) => o.col === 'rules').length;
+    const add = items.filter((it) => it.category && it.category !== SKIP), open = items.filter((it) => !it.category), first = replacing().flatMap((f) => f.items).filter((it) => !it.category).length, later = open.length - first, rules = statementOps(items, state).filter((o) => o.col === 'rules').length;
     const sums = [...totals(add)].flatMap(([cur, t]) => [t.spent && `spent ${formatMoney(t.spent, cur)}`, t.earned && `earned ${formatMoney(t.earned, cur)}`]).filter(Boolean).join(', ');
-    dialog.querySelector('#pay-sum').textContent = [sums && `Will be added: ${sums}.`, open && (replaces() ? `First choose a category for ${open === 1 ? 'the last product' : `the other ${open} products`}, because they replace a payment.` : `${many(open, one, more)} without a category will not be added.`)].filter(Boolean).join(' ');
+    dialog.querySelector('#pay-sum').textContent = [sums && `Will be added: ${sums}.`, first && `First choose a category for ${many(first, 'product', 'products')}, because ${first === 1 ? 'it replaces' : 'they replace'} a payment.`, later && `${many(later, one, more)} without a category will not be added.`].filter(Boolean).join(' ');
     const go = dialog.querySelector('#pay-go');
-    go.textContent = add.length ? `Add ${many(add.length, 'entry', 'entries')}` : rules ? 'Save choices' : 'Add'; go.disabled = (!add.length && !rules) || (replaces() && !!open);
+    go.textContent = add.length ? `Add ${many(add.length, 'entry', 'entries')}` : rules ? 'Save choices' : 'Add'; go.disabled = (!add.length && !rules) || !!first;
   }
   draw(); touched = false;
 
-  const sure = () => !touched || confirm('Close this window? Your choices for this statement will be lost.');
+  const sure = () => !touched || confirm('Close this window? Your choices will be lost.');
   dialog.addEventListener('cancel', (e) => { if (!sure()) e.preventDefault(); }, { signal: stop.signal });
   dialog.addEventListener('close', () => { stop.abort(); dialog.classList.remove('wide'); }, { once: true });
   dialog.querySelector('#pay-no').onclick = () => { if (sure()) dialog.close(); };
   if (items.length) dialog.querySelector('#pay-go').onclick = () => {
-    const ops = statementOps(items, state, Date.now(), replaces() ? old : null), added = ops.filter((o) => o.col === 'entries' && o.do === 'set');
+    const ops = statementOps(items, state, Date.now(), replacing()), added = ops.filter((o) => o.col === 'entries' && o.do === 'set');
     const undo = ops.map(({ col, id }) => { const { id: _, ...was } = state[col].find((x) => x.id === id) || {}; return Object.keys(was).length ? { do: 'set', col, id, data: was } : { do: 'delete', col, id }; });
     dialog.close(); write(ops);
     done(added.length ? `Added ${many(added.length, 'entry', 'entries')}` : 'Choices saved', added.length ? monthOf(added.map((o) => o.data.date).sort().at(-1)) : null, () => write(undo));

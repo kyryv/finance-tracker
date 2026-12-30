@@ -24,7 +24,7 @@ Menu → Import a file reads a card statement from PrivatBank (Excel, `.xlsx`, f
 - the backup of the [old app](https://github.com/kyryv/finance_tracking) (`version: 1`), with all amounts in CZK
 - the backup of this app (`version: 2`): `{ app: "finance-tracker", version: 2, entries, categories, balances, boxes, moves, rules, currencies }`; the items are described in `docs/js/model.js`
 
-The app shows what will be added before it saves. Importing a file again adds only what is new, and an import never deletes anything.
+Several files can be chosen at once. Statements and invoices are shown together in one window; a backup gets its own window. The app shows what will be added before it saves. Importing a file again adds only what is new, and an import never deletes anything.
 
 A statement is read on the device (`docs/js/xlsx.js`, `docs/js/pdf.js`, `docs/js/statement.js`, `docs/js/moneta.js`) and never uploaded; only the entries you add are saved. Every payment gets a category or is left out. “Always like this” saves the choice for that name, in `rules`; Menu → Automatic choices removes it. `tests/tools/make-xlsx.mjs`, `moneta-page.mjs` and `alza-page.mjs` make files with invented data.
 

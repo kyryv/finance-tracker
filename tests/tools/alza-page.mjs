@@ -1,4 +1,4 @@
-// An invented invoice that is built like the ones from Alza. As a program: node alza-page.mjs <file.html> <date, DD.MM.YYYY>
+// An invented invoice that is built like the ones from Alza. As a program: node alza-page.mjs <file.html> <date, DD.MM.YYYY> [invoice number]
 import { writeFileSync } from 'node:fs';
 const H = 9, wide = (s) => s.length * H * 0.5, RIGHT = { count: 259, price: 528 };
 export const ORDER = { number: '9000000001', date: '04.03.2026', way: 'Kartou online', total: '1 500,50', rounding: '- 0,50', final: '1 500,00', products: [
@@ -16,4 +16,4 @@ export function place(o = ORDER) {
   return all;
 }
 export const html = (o) => `<!doctype html><meta charset="utf-8"><style>@page{size:595pt 842pt;margin:0}body{margin:0;position:relative;font-family:Arial,"Liberation Sans",sans-serif}span{position:absolute;white-space:pre;line-height:1;font-size:${H}pt}</style>${place(o).map((t) => `<span style="top:${t.y - H * 0.9}pt;${t.end ? `right:${595 - t.end}pt` : `left:${t.x}pt`}">${t.s}</span>`).join('')}`;
-if (process.argv[1]?.endsWith('alza-page.mjs')) writeFileSync(process.argv[2], html({ ...ORDER, date: process.argv[3] || ORDER.date }));
+if (process.argv[1]?.endsWith('alza-page.mjs')) writeFileSync(process.argv[2], html({ ...ORDER, date: process.argv[3] || ORDER.date, number: process.argv[4] || ORDER.number }));
