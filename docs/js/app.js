@@ -9,6 +9,7 @@ import { openImport } from './importview.js';
 import { noteHtml, totalHtml } from './notes.js';
 import { makePicker } from './picker.js';
 import { suggest } from './suggest.js';
+import { spending, flow, windowOf, ringHtml, pointRing, flowHtml, flowNow, flowTable } from './charts.js';
 import { makeRates, overview, convert } from './rates.js';
 import { memory } from './memory.js';
 
@@ -73,6 +74,7 @@ function draw() {
   const here = month === 'all' ? state.entries : state.entries.filter((e) => monthOf(e.date) === month);
   setHtml($('notes'), here.length ? notesHtml(here) : `<p class="empty">${state.entries.length ? `Nothing in ${month === 'all' ? 'any month' : monthLabel(month)} yet.` : 'Add your first entry, or choose Menu, then “Import a file” to bring in the backup of the old app.'}</p>`);
   rates.ensure(state.entries, target);
+  drawCharts(here, all);
   drawList(here);
   drawSavings();
   drawCategories();
@@ -82,17 +84,63 @@ function draw() {
     : `${state.damaged} stored ${state.damaged === 1 ? 'item' : 'items'} could not be read and ${state.damaged === 1 ? 'is' : 'are'} missing from the totals.`;
   drawSync();
 }
+const missingText = (map) => [...map].map(([cur, n]) => `${n} in ${cur}`).join(', ');
 function notesHtml(here) {
   const own = totals(here), all = overview(here, target, rates.rate);
   const used = [...new Set([target, ...totals(state.entries).keys(), ...state.currencies])];
   const choices = options([...state.currencies, ...used.filter((c) => !state.currencies.includes(c))].map((c) => [c, c]), target);
-  const missing = [...all.missing].map(([cur, n]) => `${n} in ${cur}`).join(', ');
+  const missing = missingText(all.missing);
   const info = all.exact ? '' : rates.status === 'loading' && missing ? 'Loading exchange rates…'
     : missing ? `Not included, because there is no exchange rate: ${esc(missing)}.${rates.status === 'failed' ? ' The rates could not be loaded. They are tried again when you are online.' : ''}`
       : 'Each entry uses the central bank rate of its day. Your bank’s rate differs a little.';
   const alone = own.size === 1 && own.has(target) && !own.get(target).exchanged;
   return totalHtml(target, all, choices, info) + (alone ? '' : `<div class="each">${[...own].map(([cur, t]) => noteHtml(cur, t)).join('')}</div>`);
 }
+// ---- charts ----
+let flowOf = new Map(), hereSum = null; // what the charts show now
+function drawCharts(here, all) {
+  $('charts').hidden = !state.entries.some((e) => e.type !== 'exchange');
+  if ($('charts').hidden) return;
+  hereSum = overview(here, target, rates.rate);
+  const place = month === 'all' ? 'any month' : monthLabel(month);
+  const list = spending(here, target, rates.rate, hereSum, (id) => (catOf(id) ? id : ''));
+  setHtml($('ring'), ringHtml(list, target, hereSum.exact, catOf) || `<p class="empty">${hereSum.missing.size ? 'Waiting for exchange rates.' : `No spending in ${place}.`}</p>`);
+  pointRing($('ring'), null, ringTotal());
+  flowOf = flow(state.entries, [...new Set([...all, ...(month === 'all' ? [] : [month])])].sort(), target, rates.rate);
+  const seen = windowOf([...flowOf.keys()], month, isPhone() ? 6 : 12);
+  setHtml($('flow'), flowHtml(new Map(seen.map((m) => [m, flowOf.get(m)])), month, target));
+  setHtml($('flow-table'), flowTable(flowOf, target));
+  showFlow(null);
+  const missing = new Map();
+  for (const o of flowOf.values()) for (const [cur, n] of o.missing) missing.set(cur, (missing.get(cur) || 0) + n);
+  $('flow-info').hidden = !missing.size;
+  $('flow-info').textContent = rates.status === 'loading' ? 'Loading exchange rates…' : `Not included, because there is no exchange rate: ${missingText(missing)}.`;
+}
+const ringTotal = () => `${hereSum.exact ? '' : '≈ '}${formatMoney(hereSum.spent, target)}`;
+function showFlow(m) {
+  const o = m ? flowOf.get(m) : month === 'all' ? hereSum : flowOf.get(month);
+  if (o) setHtml($('flow-now'), flowNow(m || month !== 'all' ? monthLabel(m || month) : 'All months together', o, target));
+}
+const partOf = (e) => e.target.closest?.('[data-part]')?.dataset.part ?? null, monthAt = (e) => e.target.closest?.('[data-m]')?.dataset.m ?? null;
+for (const ev of ['pointerover', 'focusin']) {
+  $('ring').addEventListener(ev, (e) => pointRing($('ring'), partOf(e), ringTotal()));
+  $('flow').addEventListener(ev, (e) => showFlow(monthAt(e)));
+}
+for (const ev of ['pointerleave', 'focusout']) {
+  $('ring').addEventListener(ev, () => pointRing($('ring'), null, ringTotal()));
+  $('flow').addEventListener(ev, () => showFlow(null));
+}
+// A click on a month opens it. The chart stays where it is on the screen, although the totals above it change.
+$('flow').addEventListener('click', (e) => {
+  const m = monthAt(e);
+  if (!m) return;
+  const before = $('flow').getBoundingClientRect().top;
+  showMonth(m);
+  $('flow').querySelector(`[data-m="${m}"]`)?.focus({ preventScroll: true });
+  scrollBy({ top: $('flow').getBoundingClientRect().top - before, behavior: 'instant' });
+});
+matchMedia('(max-width: 859px)').addEventListener('change', () => draw());
+
 $('notes').addEventListener('change', (e) => { if (e.target.id === 'target') { target = e.target.value; remember('target', target); draw(); $('target')?.focus({ preventScroll: true }); } });
 addEventListener('online', () => rates.ensure(state.entries, target));
 // "1 € = 24.47 Kč", always with the bigger unit first so the number is easy to read
@@ -155,7 +203,8 @@ function setType(v) {
 }
 function setDate(date) {
   const y = +date.slice(0, 4), now = +today().slice(0, 4);
-  const years = [...new Set([now + 1, now, ...state.entries.map((e) => +e.date.slice(0, 4)), y])].sort((a, b) => b - a);
+  const used = state.entries.map((e) => +e.date.slice(0, 4)), first = used.reduce((a, b) => Math.min(a, b), now); // always one year further back
+  const years = [...new Set([now + 1, now, first - 1, ...used, y])].sort((a, b) => b - a);
   $('f-year').innerHTML = options(years.map((n) => [n, n]), y);
   $('f-month').innerHTML = options(monthNames.map((n, i) => [i + 1, n.slice(0, 3)]), +date.slice(5, 7));
   drawDays(dayOf(date));

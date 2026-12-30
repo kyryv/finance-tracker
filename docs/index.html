@@ -65,6 +65,17 @@
   </form>
   <section id="notes" class="notes" aria-label="Totals by currency"></section>
 
+  <div class="charts" id="charts" hidden>
+    <section class="panel" aria-labelledby="ring-title"><h2 id="ring-title">Where the money went</h2><div id="ring"></div></section>
+    <section class="panel" aria-labelledby="flow-title">
+      <h2 id="flow-title">Cash flow</h2>
+      <div id="flow-now" class="flow-now"></div>
+      <div id="flow" class="plot"></div>
+      <p id="flow-info" class="soft" hidden></p>
+      <details class="numbers"><summary>All months in numbers</summary><div class="scroll" id="flow-table"></div></details>
+    </section>
+  </div>
+
   <div class="columns">
     <section class="panel list" aria-label="Entries">
       <div class="list-head">
