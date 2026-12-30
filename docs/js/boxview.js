@@ -79,7 +79,7 @@ export function boxView({ dialog, toast, rates, target }) {
         ${moneyFields('', '', today())}<label class="field grow">Note<input id="v-note" maxlength="${LIMITS.note}" autocomplete="off"></label><button class="main" id="v-save"></button>
       </form>${error}
       <p class="soft">Money in a box is not counted as spent. When you pay with it, take it out here and add the expense too.</p>
-      ${list.length ? `<h3>History</h3><ul class="moves">${list.map((m) => `<li><span>${esc(shortDate(m.date))}${m.note || m.from ? ` <span class="soft">${esc(m.note || 'From the old app')}</span>` : ''}</span><b${m.type === 'in' ? ' class="in"' : ''}>${m.type === 'in' ? '+' : '−'}${esc(formatMoney(m.amount, m.currency))}</b><button type="button" class="quiet danger" data-gone="${esc(m.id)}" aria-label="Delete ${esc(formatMoney(m.amount, m.currency))}, ${esc(dateText(m.date))}">Delete</button></li>`).join('')}</ul>` : ''}
+      ${list.length ? `<h3>History</h3><ul class="moves">${list.map((m) => `<li><span>${esc(shortDate(m.date))}${m.note ? ` <span class="soft">${esc(m.note)}</span>` : ''}</span><b${m.type === 'in' ? ' class="in"' : ''}>${m.type === 'in' ? '+' : '−'}${esc(formatMoney(m.amount, m.currency))}</b><button type="button" class="quiet danger" data-gone="${esc(m.id)}" aria-label="Delete ${esc(formatMoney(m.amount, m.currency))}, ${esc(dateText(m.date))}">Delete</button></li>`).join('')}</ul>` : ''}
       <form method="dialog" class="row end"><button type="button" class="quiet" id="v-edit">Edit box</button><button class="main">Done</button></form>`);
     const turn = (to) => {
       way = to;
