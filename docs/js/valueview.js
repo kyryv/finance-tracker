@@ -1,4 +1,5 @@
 // The window “Value over time”: for one box or all of them, what the saved money is worth now compared with the day it was saved.
+import { windowTop } from './window.js';
 import * as store from './store.js';
 import { lots, exchanged, buying, history, yearsNeeded, scale, percent } from './value.js';
 import { COUNTRIES } from './prices.js';
@@ -31,7 +32,7 @@ export function valueView({ dialog, rates, prices, target, refresh, back, memory
   function open(id = '') {
     const from = id; box = id; chosen = null;
     const cur = currency(), codes = [...new Set([...state.currencies, 'EUR', 'USD', cur])];
-    dialog.innerHTML = `<h2>Value over time</h2>
+    dialog.innerHTML = `${windowTop('Value over time')}
       <div class="row mover val-pick"><label class="field grow">Money in<select id="val-box">${options([['', 'All boxes'], ...state.boxes.map((b) => [b.id, b.name])], box)}</select></label>
         <label class="field">Compared with<select id="val-cur">${options(codes.map((c) => [c, c]), cur)}</select></label><label class="field">Prices in<select id="val-country">${options(COUNTRIES.map((c) => [c.id, c.name]), country.id)}</select></label></div>
       <div id="val-body"></div>

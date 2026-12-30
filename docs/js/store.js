@@ -99,4 +99,26 @@ export const removeMove = (id) => write([{ do: 'delete', col: 'moves', id }]);
 export const restoreMove = (m) => write([put('moves')(m)]);
 export const removeRule = (id) => write([{ do: 'delete', col: 'rules', id }]);
 export const saveCurrencies = (codes) => write([{ do: 'set', col: 'settings', id: 'currencies', data: { codes } }]);
-export const removeCategory = (id) => write([{ do: 'delete', col: 'categories', id }]);
+// Deletes a category. Its entries and automatic choices move to the category "to"; without "to" there are no
+// entries, and its automatic choices go too. Gives back what is needed to undo it. The screen changes at once.
+export function removeCategory(id, to = null) {
+  const entries = state.entries.filter((e) => e.category === id), rules = state.rules.filter((r) => r.category === id), category = state.categories.find((c) => c.id === id);
+  if (!category || to?.id === id || (entries.length && to?.type !== category.type)) return null;
+  const gone = { category: { ...category }, entries: entries.map(({ id: e, group }) => ({ id: e, group })), rules: rules.map((r) => ({ ...r })), to: to?.id };
+  const data = to && { category: to.id, group: to.type === 'expense' ? to.group || 'living' : null };
+  entries.forEach((e) => Object.assign(e, data)); rules.forEach((r) => to && (r.category = to.id));
+  state.categories = state.categories.filter((c) => c.id !== id);
+  if (!to) state.rules = state.rules.filter((r) => !rules.includes(r));
+  write([...gone.entries.map((e) => ({ do: 'update', col: 'entries', id: e.id, data })),
+    ...gone.rules.map((r) => (to ? { do: 'update', col: 'rules', id: r.id, data: { category: to.id } } : { do: 'delete', col: 'rules', id: r.id })), { do: 'delete', col: 'categories', id }]);
+  return gone;
+}
+// Only what is still in the other category comes back: an entry changed or deleted since then stays as it is.
+export function restoreCategory({ category, entries, rules, to }) {
+  const still = entries.filter((x) => state.entries.some((e) => e.id === x.id && e.category === to)), ops = still.map(({ id, group }) => ({ do: 'update', col: 'entries', id, data: { category: category.id, group } }));
+  for (const o of ops) Object.assign(state.entries.find((e) => e.id === o.id), o.data);
+  const back = rules.filter((r) => { const now = state.rules.find((x) => x.id === r.id); return now ? now.category === to : !to; });
+  state.rules = [...state.rules.filter((r) => !back.some((b) => b.id === r.id)), ...back];
+  if (!state.categories.some((c) => c.id === category.id)) state.categories = [...state.categories, category].sort(byOrder);
+  write([put('categories')(category), ...ops, ...back.map(put('rules'))]);
+}

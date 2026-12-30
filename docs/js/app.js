@@ -1,6 +1,6 @@
 // The screen: sign-in, month, form and list.
 import { CURRENCIES, parseAmount, formatMoney, symbolOf, digitsOf, editable, isCurrency } from './money.js';
-import { today, monthOf, dayOf, makeDate, daysIn, shiftMonth, monthLabel, dayLabel, monthNames } from './dates.js';
+import { today, monthOf, dayOf, shiftMonth, monthLabel, dayLabel, monthNames } from './dates.js';
 import { totals, categoryId, sameName, LIMITS } from './model.js';
 import { COLORS, colorStyle, freeColor } from './colors.js';
 import * as store from './store.js';
@@ -11,7 +11,9 @@ import { noteHtml, totalHtml } from './notes.js';
 import { sortable } from './order.js';
 import { boxView } from './boxview.js';
 import { makePicker } from './picker.js';
-import { suggest } from './suggest.js';
+import { makeDayPicker } from './daypick.js';
+import { windowTop, closable } from './window.js';
+import { suggest, usual } from './suggest.js';
 import { spending, flow, windowOf, ringHtml, pointRing, flowHtml, flowNow, flowTable } from './charts.js';
 import { makeRates, overview, convert } from './rates.js';
 import { makePrices } from './prices.js';
@@ -50,12 +52,23 @@ function toast(text, action) {
 toast.box = $('toast');
 const dialog = $('dialog');
 dialog.addEventListener('close', () => document.body.append(toast.box));
+closable(dialog);
 const setHtml = (el, html) => { if (el.innerHTML !== html && el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } };
 const options = (list, chosen) => list.map(([v, label]) => `<option value="${esc(v)}"${String(v) === String(chosen) ? ' selected' : ''}>${esc(label)}</option>`).join('');
 const press = (box, value) => box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === value));
 const catOf = (id) => state.categories.find((c) => c.id === id);
 const catName = (id) => catOf(id)?.name || 'No category';
 const isPhone = () => matchMedia('(max-width: 859px)').matches;
+
+// ---- tabs, only on a phone: on a PC everything is on one page ----
+let tab = 'overview';
+function showTab(t, top = true) {
+  tab = document.body.dataset.view = t;
+  $('tabs').querySelectorAll('[data-tab]').forEach((b) => (b.dataset.tab === t ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+  if (top) scrollTo({ top: 0, behavior: 'instant' });
+}
+$('tabs').onclick = (e) => { const t = e.target.closest('[data-tab]')?.dataset.tab; if (t) showTab(t); };
+showTab(tab, false);
 
 // ---- month ----
 function months() {
@@ -64,7 +77,7 @@ function months() {
   for (let m = list.at(-1); m >= list[0]; m = shiftMonth(m, -1)) out.push(m);
   return out;
 }
-function showMonth(m) { month = m; shown = PAGE; draw(); }
+function showMonth(m) { if (tab === 'boxes') showTab('entries'); month = m; shown = PAGE; followMonth(); draw(); }
 $('m-prev').onclick = () => showMonth(shiftMonth(month, -1));
 $('m-next').onclick = () => showMonth(shiftMonth(month, 1));
 $('m-pick').onchange = (e) => showMonth(e.target.value);
@@ -100,11 +113,21 @@ function notesHtml(here) {
   const missing = missingText(all.missing);
   const info = all.exact ? '' : rates.status === 'loading' && missing ? 'Loading exchange rates…'
     : missing ? `Not included, because there is no exchange rate: ${esc(missing)}.${rates.status === 'failed' ? ' The rates could not be loaded. They are tried again when you are online.' : ''}`
-      : 'Each entry uses the central bank rate of its day. Your bank’s rate differs a little.';
+      : '≈ uses the central bank rate of each day. Your bank’s differs a little.';
   const alone = own.size === 1 && own.has(target) && !own.get(target).exchanged;
-  return totalHtml(target, all, choices, info) + (alone ? '' : `<div class="each">${[...own].map(([cur, t]) => noteHtml(cur, t)).join('')}</div>`);
+  return totalHtml(target, all, choices, info, thanBefore(all)) + (alone ? '' : `<div class="each">${[...own].map(([cur, t]) => noteHtml(cur, t)).join('')}</div>`);
+}
+// "1 200 Kč less than by this day in November". Empty when there is nothing fair to compare with.
+function thanBefore(all) {
+  if (month === 'all' || all.missing.size || month > monthOf(today())) return '';
+  const now = month === monthOf(today()), before = shiftMonth(month, -1), until = +today().slice(8);
+  const o = overview(state.entries.filter((e) => monthOf(e.date) === before && (!now || !dayOf(e.date) || dayOf(e.date) <= until)), target, rates.rate);
+  if (!o.spent || o.missing.size) return '';
+  const diff = all.spent - o.spent, when = `${now ? 'by this day in' : 'in'} ${monthNames[+before.slice(5) - 1]}`;
+  return diff ? `${all.exact && o.exact ? '' : '≈ '}${esc(formatMoney(Math.abs(diff), target))} ${diff < 0 ? 'less' : 'more'} than ${when}` : `The same as ${when}`;
 }
 // ---- charts ----
+const narrow = matchMedia('(max-width: 1099px)'); // less room for months
 let flowOf = new Map(), hereSum = null; // what the charts show now
 function drawCharts(here, all) {
   $('charts').hidden = !state.entries.some((e) => e.type !== 'exchange');
@@ -115,7 +138,7 @@ function drawCharts(here, all) {
   setHtml($('ring'), ringHtml(list, target, hereSum.exact, catOf) || `<p class="empty">${hereSum.missing.size ? 'Waiting for exchange rates.' : `No spending in ${place}.`}</p>`);
   pointRing($('ring'), null, ringTotal());
   flowOf = flow(state.entries, [...new Set([...all, ...(month === 'all' ? [] : [month])])].sort(), target, rates.rate);
-  const seen = windowOf([...flowOf.keys()], month, isPhone() ? 6 : 12);
+  const seen = windowOf([...flowOf.keys()], month, narrow.matches ? 6 : 12);
   setHtml($('flow'), flowHtml(new Map(seen.map((m) => [m, flowOf.get(m)])), month, target));
   setHtml($('flow-table'), flowTable(flowOf, target));
   showFlow(null);
@@ -147,7 +170,7 @@ $('flow').addEventListener('click', (e) => {
   $('flow').querySelector(`[data-m="${m}"]`)?.focus({ preventScroll: true });
   scrollBy({ top: $('flow').getBoundingClientRect().top - before, behavior: 'instant' });
 });
-matchMedia('(max-width: 859px)').addEventListener('change', () => draw());
+narrow.addEventListener('change', () => draw());
 
 $('notes').addEventListener('change', (e) => { if (e.target.id === 'target') { target = e.target.value; remember('target', target); draw(); $('target')?.focus({ preventScroll: true }); } });
 const ensureRates = () => rates.ensure([...state.entries, ...boxes.needs()], target);
@@ -165,6 +188,8 @@ function estimate(e) {
   const minor = Math.round(convert(e.amount, e.currency, target, rate));
   return `<span class="conv">≈ ${esc(formatMoney(minor >= 100 * 10 ** digitsOf(target) ? Math.round(minor / 10 ** digitsOf(target)) * 10 ** digitsOf(target) : minor, target))}</span>`;
 }
+// "Mon 28 Dec" when the day stands at the side, else in full. The style sheet hides the ends of the words.
+const dayHtml = (d) => dayLabel(d).replace(/^(\S{3})(\S*) (\d+) (\S{3})(\S*)$/, (_, a, b, n, c, e) => `${a}<span>${b}</span> ${n} ${c}<span>${e}</span>`);
 function drawList(here) {
   const q = search.trim().toLowerCase();
   const list = here.filter((e) => (!filter || (filter === 'income' ? e.type === 'income' : e.group === filter))
@@ -174,15 +199,15 @@ function drawList(here) {
   let html = '', day = null;
   for (const e of list.slice(0, shown)) {
     if (e.date !== day) {
-      if (day !== null) html += '</ul>';
+      if (day !== null) html += '</ul></section>';
       day = e.date;
-      html += `<h3>${dayLabel(day)}${month === 'all' ? (day.length === 7 ? `, ${monthLabel(day)}` : ` ${day.slice(0, 4)}`) : ''}</h3><ul>`;
+      html += `<section class="day-of"><h3>${dayHtml(day)}${month === 'all' ? (day.length === 7 ? `, ${monthLabel(day)}` : ` ${day.slice(0, 4)}`) : ''}</h3><ul>`;
     }
     html += `<li><button type="button" class="entry${e.id === editing ? ' on' : ''}" data-id="${esc(e.id)}">
       <span class="what">${esc(e.what)}</span><span class="sum${e.type === 'income' ? ' in' : ''}">${e.type === 'income' ? '+' : ''}${esc(formatMoney(e.amount, e.currency))}${e.type === 'exchange' ? ` <span class="to">to</span> ${esc(formatMoney(e.toAmount, e.toCurrency))}` : ''}</span>
       <span class="about">${e.type === 'exchange' ? `<i class="swap"></i>Exchange<em>${esc(rateText(e.currency, e.toCurrency, paidRate(e)))}</em>` : `<i style="${colorStyle(catOf(e.category)?.color)}"></i>${esc(catName(e.category))}`}${e.group ? `<em>${e.group === 'living' ? 'Living' : 'Surviving'}</em>` : ''}${e.note ? `<em>${esc(e.note)}</em>` : ''}</span>${estimate(e)}</button></li>`;
   }
-  if (day !== null) html += '</ul>';
+  if (day !== null) html += '</ul></section>';
   if (!list.length) html = `<p class="empty">${here.length ? 'No entry matches. Change the search or the filter.' : 'No entries here.'}</p>`;
   if (list.length > shown) html += `<button type="button" class="quiet" id="more">Show ${Math.min(PAGE, list.length - shown)} more</button>`;
   setHtml($('list'), html);
@@ -194,28 +219,22 @@ function drawSync() {
 addEventListener('online', drawSync); addEventListener('offline', drawSync);
 
 // ---- form ----
-const category = makePicker($('f-cat'), 'Category', () => error(''));
+let byHand = false; // the category was chosen by the person, so a suggestion does not change it
+const category = makePicker($('f-cat'), 'Category', () => { byHand = true; error(''); }, undefined, 'Choose');
+// The date. A new entry goes into the month shown at the top: today in this month, else the day has to be chosen.
+const day = makeDayPicker($('f-date'), 'Date', () => { error(''); drawRate(); });
+const startDay = () => (month === 'all' || month === monthOf(today()) ? day.set(today()) : day.set('', month));
+function followMonth() { if (!editing && month !== 'all' && monthOf(day.value) !== month) startDay(); }
 const drawCategories = (chosen) => category.draw(state.categories.filter((c) => c.type === type), chosen);
 function setType(v) {
+  if (type !== v) byHand = false;
   type = v; press($('f-type'), v);
   const swap = v === 'exchange';
-  $('f-cat').hidden = swap; $('f-got').hidden = !swap;
+  $('f-cat-row').hidden = swap; $('f-got').hidden = !swap;
   $('f-amount-label').textContent = swap ? 'You paid' : 'Amount';
   $('f-what').placeholder = swap ? 'Exchange' : '';
-  if (swap) drawRate();
-  drawCategories();
-}
-function setDate(date) {
-  const y = +date.slice(0, 4), now = +today().slice(0, 4);
-  const used = state.entries.map((e) => +e.date.slice(0, 4)), first = used.reduce((a, b) => Math.min(a, b), now); // always one year further back
-  const years = [...new Set([now + 1, now, first - 1, ...used, y])].sort((a, b) => b - a);
-  $('f-year').innerHTML = options(years.map((n) => [n, n]), y);
-  $('f-month').innerHTML = options(monthNames.map((n, i) => [i + 1, n.slice(0, 3)]), +date.slice(5, 7));
-  drawDays(dayOf(date));
-}
-function drawDays(day) {
-  const max = daysIn(+$('f-year').value, +$('f-month').value);
-  $('f-day').innerHTML = options([['', 'No day'], ...Array.from({ length: max }, (_, i) => [i + 1, i + 1])], day ? Math.min(day, max) : '');
+  drawRate();
+  drawCategories(); drawOften();
 }
 function setCurrency(cur, field = 'f-cur') {
   const list = state.currencies.includes(cur) ? state.currencies : [...state.currencies, cur];
@@ -230,7 +249,8 @@ function drawCurrencies() {
 }
 // Under an exchange: the rate you got, next to the central bank rate of that day.
 function drawRate() {
-  const x = { currency: $('f-cur').value, toCurrency: $('f-to-cur').value }, date = formDate();
+  const x = { currency: $('f-cur').value, toCurrency: $('f-to-cur').value }, date = day.value;
+  $('f-rate').hidden = true;
   if (type !== 'exchange' || !x.currency || !x.toCurrency || !date) return;
   let text = '';
   try { x.amount = parseAmount($('f-amount').value, x.currency); x.toAmount = parseAmount($('f-to-amount').value, x.toCurrency); } catch { x.amount = 0; }
@@ -240,23 +260,26 @@ function drawRate() {
     if (bank) text += `Central bank: ${rateText(x.currency, x.toCurrency, bank)}`;
     else rates.ensure([{ ...x, date }], x.toCurrency).then(() => { if (rates.rate(x.currency, x.toCurrency, date)) drawRate(); });
   }
-  $('f-rate').textContent = text;
+  $('f-rate').textContent = text; $('f-rate').hidden = !text;
 }
-const formDate = () => ($('f-year').value ? makeDate(+$('f-year').value, +$('f-month').value, +$('f-day').value || null) : '');
 function error(text, field) { $('f-error').textContent = text || ''; $('f-error').hidden = !text; if (field) $(field).focus(); }
 
+function showNote(on) { $('f-note').hidden = !on; $('f-note-open').hidden = on; }
+$('f-note-open').onclick = () => { showNote(true); $('f-note').focus(); };
+
 function fillForm(e) {
-  editing = e?.id ?? null;
+  editing = e?.id ?? null; byHand = !!e;
   $('form-title').textContent = e ? 'Edit entry' : 'New entry';
   $('f-save').textContent = e ? 'Save' : 'Add';
-  $('f-cancel').hidden = $('f-delete').hidden = !e;
+  $('f-delete').hidden = !e; $('f-close').setAttribute('aria-label', e ? 'Cancel editing' : 'Close');
+  showNote(!!e?.note);
   $('f-what').value = e?.what ?? ''; $('f-note').value = e?.note ?? '';
   $('f-amount').value = e ? editable(e.amount, e.currency) : '';
   const last = recall('currency') ?? 'CZK';
   setCurrency(e?.currency ?? (state.currencies.includes(last) ? last : state.currencies[0]));
   $('f-to-amount').value = e?.toAmount ? editable(e.toAmount, e.toCurrency) : '';
   setCurrency(e?.toCurrency ?? (state.currencies.find((c) => c !== $('f-cur').value) || $('f-cur').value), 'f-to-cur');
-  if (e) setDate(e.date);
+  if (e) day.set(e.date);
   setType(e?.type ?? type);
   drawCategories(e?.category ?? '');
   error('');
@@ -265,34 +288,50 @@ function fillForm(e) {
 }
 function openForm(e) {
   fillForm(e);
-  if (!e) setDate(today());
+  if (!e && monthOf(day.value) !== month) startDay();
   if (isPhone()) { document.body.classList.add('sheet'); $('shade').hidden = false; $('form').scrollTop = 0; }
   $(isPhone() && e ? 'f-save' : 'f-what').focus({ preventScroll: true });
 }
 function closeForm() {
   document.body.classList.remove('sheet'); $('shade').hidden = true;
-  if (editing) { type = 'expense'; fillForm(null); setDate(today()); }
+  if (editing) { type = 'expense'; fillForm(null); startDay(); }
 }
 $('f-type').onclick = (e) => { if (e.target.dataset.v) setType(e.target.dataset.v); };
 $('form').addEventListener('input', () => { error(''); drawRate(); }); $('form').addEventListener('change', drawRate);
-$('f-year').onchange = $('f-month').onchange = () => drawDays(+$('f-day').value || null);
-$('form').addEventListener('click', (e) => {
-  const back = e.target.dataset.back;
-  if (back === undefined) return;
-  const d = new Date(); d.setDate(d.getDate() - back); setDate(today(d));
-});
-// Names used before, the newest first. A known name brings back its category.
-suggest($('f-what'), () => {
-  const seen = new Map();
-  for (const e of state.entries) if (e.type === type && !seen.has(e.what)) seen.set(e.what, { name: e.what, color: catOf(e.category)?.color });
-  return [...seen.values()];
-}, knownName);
+// Names used before, the most used first. A choice brings back the category and the currency, and the amount
+// when the last two were the same. Then only the amount is left to write.
+const habits = () => usual(state.entries, type, today()).map((x) => ({ ...x, color: catOf(x.category)?.color, about: type === 'exchange' ? '' : catName(x.category), price: `${x.regular ? '' : 'last '}${formatMoney(x.amount, x.currency)}` }));
+let filled = ''; // the amount the app wrote itself: only that one may be replaced
+function useHabit(x) {
+  $('f-what').value = x.name;
+  if (filled && $('f-amount').value === filled) $('f-amount').value = '';
+  filled = '';
+  if (!byHand) drawCategories(x.category);
+  if (!editing && !$('f-amount').value) {
+    setCurrency(x.currency);
+    if (x.regular && type !== 'exchange') $('f-amount').value = filled = editable(x.amount, x.currency);
+  }
+  error(''); $('f-amount').focus(); $('f-amount').select(); // a new amount can be typed over it
+}
+suggest($('f-what'), habits, useHabit);
 function knownName() {
-  const same = !editing && state.entries.find((e) => e.type === type && sameName(e.what, $('f-what').value));
-  if (same && !category.value) drawCategories(same.category);
+  const same = !editing && !byHand && state.entries.find((e) => e.type === type && sameName(e.what, $('f-what').value));
+  if (same) drawCategories(same.category);
 }
 $('f-what').addEventListener('change', knownName);
-$('f-close').onclick = $('f-cancel').onclick = $('shade').onclick = closeForm;
+// Enter goes on to the amount while it is empty.
+$('f-what').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.defaultPrevented && $('f-what').value.trim() && !$('f-amount').value) { e.preventDefault(); $('f-amount').focus(); } });
+// On a phone the usual names are buttons under the field.
+let often = [];
+function drawOften() {
+  often = editing || type === 'exchange' ? [] : habits().slice(0, 8);
+  $('f-often').hidden = !often.length;
+  setHtml($('f-often'), often.map((x, i) => `<button type="button" data-i="${i}"><i style="${colorStyle(x.color)}"></i>${esc(x.name)}</button>`).join(''));
+}
+$('f-often').onclick = (e) => { const x = often[e.target.closest('button')?.dataset.i]; if (x) useHabit(x); };
+// Shows where the entry went in the list.
+function pointOut(id) { const row = [...document.querySelectorAll('.entry')].find((b) => b.dataset.id === id); row?.classList.add('fresh'); row?.addEventListener('animationend', () => row.classList.remove('fresh'), { once: true }); }
+$('f-close').onclick = $('shade').onclick = closeForm;
 $('open-form').onclick = () => openForm(null);
 $('form').onsubmit = (ev) => {
   ev.preventDefault();
@@ -311,21 +350,25 @@ $('form').onsubmit = (ev) => {
   // Surviving or Living comes from the category. An entry that keeps its category keeps what it had.
   const old = editing && state.entries.find((e) => e.id === editing);
   const group = type !== 'expense' ? null : old && old.category === cat && old.group ? old.group : catOf(cat)?.group || 'living';
-  const date = formDate();
+  const date = day.value;
+  if (!date) return error(`Choose the day${month === 'all' ? '' : ` in ${monthLabel(month)}`}.`, 'f-date');
   const fields = { type, date, what, amount, currency, ...more, category: cat, group, note: $('f-note').value.trim() };
   remember('currency', currency);
   const m = monthOf(date), other = month !== 'all' && m !== month;
   const look = other ? { label: `Show ${monthLabel(m)}`, run: () => showMonth(m) } : null;
   if (editing) {
     if (!store.changeEntry(editing, fields)) return error('This entry was deleted on another device. Cancel, then add it again.');
+    const id = editing;
     closeForm();
     toast('Saved', look);
+    pointOut(id);
   } else {
-    store.addEntry(fields);
+    const made = store.addEntry(fields);
     if (swap) type = 'expense';
     fillForm(null);
     if (isPhone()) closeForm(); else $('f-what').focus();
     toast(`Added ${formatMoney(amount, currency)}`, look);
+    pointOut(made.id);
   }
 };
 $('f-delete').onclick = () => {
@@ -357,17 +400,39 @@ const fromKind = (k) => (k === 'income' ? { type: 'income', group: null } : { ty
 const nextSort = () => Math.max(-1, ...state.categories.map((c) => c.sort)) + 1;
 // The usual id belongs to the name. After a rename it may be taken by the renamed category.
 function freeId(t, name) { let id = categoryId(t, name); while (state.categories.some((c) => c.id === id)) id += 'x'; return id; }
+const BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.500 11v5M13.500 11v5"/></svg>';
+const countText = (n) => (n === 1 ? '1 entry' : `${n} entries`);
+// Deletes at once when nothing uses it. Else asks, in the same row, where the entries go.
+function dropCategory(li, count) {
+  const c = catOf(li.dataset.id), others = state.categories.filter((x) => x.type === c?.type && x.id !== c.id), open = li.querySelector('.c-move');
+  dialog.querySelectorAll('.c-move').forEach((p) => { p.closest('li').querySelector('.c-gone').setAttribute('aria-expanded', 'false'); p.remove(); });
+  if (open || !c) return;
+  if (!others.length) return toast('The last category cannot be deleted. Add another one first.');
+  const go = (to) => {
+    const y = dialog.scrollTop, gone = store.removeCategory(c.id, to);
+    if (!gone) return;
+    const again = () => { draw(); if (dialog.open && dialog.querySelector('.cats')) { const at = dialog.scrollTop; openCategories(); dialog.scrollTop = at; } };
+    again(); dialog.scrollTop = y;
+    toast(to ? `Deleted “${c.name}”. ${countText(count)} moved to “${to.name}”` : `Deleted “${c.name}”`, { label: 'Undo', run: () => { store.restoreCategory(gone); again(); } });
+  };
+  if (!count) return go(null);
+  li.querySelector('.c-gone').setAttribute('aria-expanded', 'true');
+  li.insertAdjacentHTML('beforeend', `<div class="c-move"><label class="field">Move ${countText(count)} to<select>${options([['', 'Choose a category'], ...others.map((x) => [x.id, x.name])], '')}</select></label><button type="button" class="main" disabled>Move and delete</button></div>`);
+  const pick = li.querySelector('.c-move select'), ok = li.querySelector('.c-move .main');
+  pick.onchange = (e) => { e.stopPropagation(); ok.disabled = !pick.value; };
+  ok.onclick = (e) => { e.stopPropagation(); go(catOf(pick.value)); };
+  pick.focus(); li.querySelector('.c-move').scrollIntoView({ block: 'nearest' });
+}
 function openCategories(message = '') {
   const used = new Map();
   state.entries.forEach((e) => used.set(e.category, (used.get(e.category) || 0) + 1));
-  dialog.innerHTML = `<h2>Categories</h2>
+  dialog.innerHTML = `${windowTop('Categories')}
     <form class="adder" id="c-add"><label class="field grow">New category<input id="c-name" maxlength="${LIMITS.category}"></label><label class="field">Kind<select id="c-kind">${options(kinds, 'living')}</select></label><button class="main">Add</button></form>
     <p class="error" id="c-error" role="alert"${message ? '' : ' hidden'}>${esc(message)}</p>
-    <p class="soft">The category decides if an entry is Surviving or Living. A change here is for new entries. Click a colour to change it. A category can be deleted when no entry uses it.</p>
-    <p class="soft">Drag ⠿ to change the order. The form shows categories in this order.</p><p class="sr" role="status" id="c-moved"></p>
+    <p class="soft">Click a colour to change it, drag ⠿ to change the order. Surviving or Living is used for new entries. When you delete a category, you choose where its entries go.</p><p class="sr" role="status" id="c-moved"></p>
     ${[['expense', 'Spending'], ['income', 'Income']].map(([t, title]) => `<h3>${title}</h3><ul class="cats" aria-label="${title}">${state.categories.filter((c) => c.type === t).map((c) => `<li data-id="${esc(c.id)}"><button type="button" class="grip" aria-label="Move ${esc(c.name)}: drag, or use the arrow keys"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M3 4h.01M9 4h.01M3 10h.01M9 10h.01M3 16h.01M9 16h.01"/></svg></button><button type="button" class="swatch" style="${colorStyle(c.color)}" aria-label="Colour of ${esc(c.name)}" aria-expanded="false"></button><input value="${esc(c.name)}" maxlength="${LIMITS.category}" aria-label="Name of ${esc(c.name)}">
       ${c.type === 'income' ? '<span class="soft">Income</span>' : `<select aria-label="Kind of ${esc(c.name)}">${options(kinds.slice(0, 2), c.group)}</select>`}
-      ${used.get(c.id) ? `<span class="soft">${used.get(c.id)} ${used.get(c.id) === 1 ? 'entry' : 'entries'}</span>` : `<button type="button" class="quiet danger" aria-label="Delete ${esc(c.name)}">Delete</button>`}</li>`).join('')}</ul>`).join('')}
+      <span class="soft c-used">${countText(used.get(c.id) || 0)}</span><button type="button" class="icon danger c-gone" aria-label="Delete ${esc(c.name)}" aria-expanded="false">${BIN}</button></li>`).join('')}</ul>`).join('')}
     <form method="dialog" class="row end"><button class="main">Done</button></form>`;
   $('c-add').onsubmit = (e) => {
     e.preventDefault();
@@ -395,7 +460,7 @@ function openCategories(message = '') {
   });
   each('onclick', (e) => {
     const li = e.target.closest('li'), name = e.target.dataset.color;
-    if (e.target.matches('.danger')) { store.removeCategory(li.dataset.id); li.remove(); }
+    if (e.target.closest('.c-gone')) return dropCategory(li, used.get(li.dataset.id) || 0);
     if (e.target.matches('.swatch')) {
       const open = li.querySelector('.palette'), c = catOf(li.dataset.id);
       dialog.querySelectorAll('.palette').forEach((p) => { p.parentNode.querySelector('.swatch').setAttribute('aria-expanded', 'false'); p.remove(); });
@@ -413,7 +478,7 @@ $('do-cats').onclick = () => openCategories();
 function openCurrencies() {
   const mine = state.currencies, nameOf = (c) => CURRENCIES.find(([code]) => code === c)?.[1] || c, rest = CURRENCIES.filter(([c]) => !mine.includes(c));
   const save = (codes) => { store.saveCurrencies(codes); state.currencies = codes; draw(); openCurrencies(); };
-  dialog.innerHTML = `<h2>Currencies</h2>
+  dialog.innerHTML = `${windowTop('Currencies')}
     ${rest.length ? `<form class="adder" id="u-add"><label class="field grow">New currency<select id="u-code">${options(rest.map(([c, n]) => [c, `${c}, ${n}`]), '')}</select></label><button class="main">Add</button></form>` : ''}
     <p class="soft">These are offered when you add an entry. Removing one here does not change your entries.</p>
     <ul class="curs">${mine.map((c) => `<li><b>${esc(c)}</b><span>${esc(nameOf(c))}</span>${mine.length > 2 ? `<button type="button" class="quiet danger" data-code="${esc(c)}" aria-label="Remove ${esc(nameOf(c))}">Remove</button>` : ''}</li>`).join('')}</ul>
@@ -476,7 +541,7 @@ function onUser(user) {
   let first = true;
   store.start(source, { fail: failed, change() {
     if (!state.ready) return;
-    if (first) { first = false; $('gate').hidden = true; $('app').hidden = false; fillForm(null); setDate(today()); if (!isPhone()) $('f-what').focus(); }
+    if (first) { first = false; $('gate').hidden = true; $('app').hidden = false; fillForm(null); startDay(); if (!isPhone()) $('f-what').focus(); }
     draw();
   } });
 }

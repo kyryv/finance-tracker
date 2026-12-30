@@ -1,4 +1,5 @@
 // The boxes on the screen: the panel, the window of one box, and its settings.
+import { windowTop } from './window.js';
 import * as store from './store.js';
 import { look, contents, together, neededLater, neededRates, monthOfLiving } from './boxes.js';
 import { valueView } from './valueview.js';
@@ -74,7 +75,7 @@ export function boxView({ dialog, toast, rates, target, ...app }) {
     const v = see(b), list = state.moves.filter((m) => m.box === id);
     const how = !v.living || v.living.missing.length ? '' : `One month is ${money(v.living.amount, b.currency, false)}: your average ${b.goalGroup === 'surviving' ? 'Surviving spending' : 'spending'} in ${v.living.months.map(short).join(', ')}. The goal follows your spending.`;
     const plan = v.reached || !v.goal ? '' : `${money(v.left, b.currency, v.goal.exact && v.now.exact)} to go${b.by ? (v.late ? `. The date, ${dateText(b.by)}, has passed` : ` by ${dateText(b.by)}, about ${money(v.monthly, b.currency)} a month`) : ''}.`;
-    show(`<h2>${esc(b.name)}</h2>
+    show(`${windowTop(b.name)}
       <div class="box-now"><p class="figure">${esc(money(v.now.amount, b.currency, v.now.exact))}</p>${v.now.exact ? '' : `<p class="soft">${esc(listed(v.held))}, at today’s rate</p>`}${noRate(v.now.missing)}
       ${bar(v)}<p>${esc(goalText(b, v))}${plan ? `. ${esc(plan)}` : ''}</p>${how ? `<p class="soft">${esc(how)}</p>` : ''}</div>
       <form class="row mover" id="v-form" novalidate>
@@ -123,7 +124,7 @@ export function boxView({ dialog, toast, rates, target, ...app }) {
     const b = id ? boxOf(id) : { name: '', currency: target(), goalAmount: 0, goalMonths: 0, goalGroup: 'all', by: '' };
     if (!b) return dialog.close();
     const kind = b.goalMonths ? b.goalGroup : b.goalAmount ? 'amount' : 'none', empty = id && !contents(state.moves, id).size;
-    show(`<h2>${id ? 'Edit box' : 'New box'}</h2><form id="b-form" novalidate>
+    show(`${windowTop(id ? 'Edit box' : 'New box')}<form id="b-form" novalidate>
       <label class="field">Name<input id="b-name" maxlength="${LIMITS.box}" value="${esc(b.name)}" autocomplete="off"></label>
       <div class="row"><label class="field grow">Goal<select id="b-kind">${options([['none', 'No goal'], ['amount', 'An amount'], ['all', 'Months of living, all spending'], ['surviving', 'Months of living, only Surviving']], kind)}</select></label>
         <label class="field v-cur">Currency<select id="b-cur">${currencies([b.currency], b.currency)}</select></label></div>

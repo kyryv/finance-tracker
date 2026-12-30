@@ -5,7 +5,8 @@ import { colorStyle } from './colors.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // signal: ends the listeners on the page, for a dropdown that does not stay.
-export function makePicker(button, label, picked, signal) {
+// empty: what the button says before a choice
+export function makePicker(button, label, picked, signal, empty = label) {
   const list = document.createElement('div');
   list.className = 'choices'; list.popover = 'auto'; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', label);
   button.after(list);
@@ -18,7 +19,7 @@ export function makePicker(button, label, picked, signal) {
     const now = items.find((i) => i.id === value);
     const html = items.map((i) => `<button type="button" role="option" tabindex="-1" data-id="${esc(i.id)}" aria-selected="${i.id === value}" style="${colorStyle(i.color)}">${esc(i.name)}</button>`).join('');
     if (html !== shown) list.innerHTML = shown = html;
-    button.textContent = now ? now.name : label;
+    button.textContent = now ? now.name : empty;
     button.style.cssText = now ? colorStyle(now.color) : '';
     button.classList.toggle('chosen', !!now);
     button.setAttribute('aria-label', now ? `${label}: ${now.name}` : label);

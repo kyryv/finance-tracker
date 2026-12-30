@@ -17,6 +17,7 @@ export function isDate(s) {
   const m = /^(\d{4}-\d{2})-(\d{2})$/.exec(s);
   return !!m && isMonth(m[1]) && +m[2] >= 1 && +m[2] <= daysIn(+s.slice(0, 4), +s.slice(5, 7));
 }
+export const shiftDay = (date, by) => new Date(Date.parse(date) + by * 864e5).toISOString().slice(0, 10);
 export function shiftMonth(month, by) {
   const n = +month.slice(0, 4) * 12 + (+month.slice(5, 7) - 1) + by;
   return makeDate(Math.floor(n / 12), (n % 12) + 1);

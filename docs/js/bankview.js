@@ -1,4 +1,5 @@
 // The window for a bank statement: every payment gets a category, or is left out. Nothing is saved before “Add”.
+import { windowTop } from './window.js';
 import { state, write, removeRule } from './store.js';
 import { readXlsx } from './xlsx.js';
 import { readPdf } from './pdf.js';
@@ -33,12 +34,12 @@ export async function openStatements(dialog, chosen, done) {
   const show = (html) => { dialog.innerHTML = html; if (!dialog.open) dialog.showModal(); dialog.scrollTop = 0; };
   const data = [], failed = [], several = chosen.length > 1;
   for (const [i, { file, kind }] of chosen.entries()) {
-    show(`<h2>${several ? `Reading file ${i + 1} of ${chosen.length}…` : 'Reading the file…'}</h2>`);
+    show(windowTop(several ? `Reading file ${i + 1} of ${chosen.length}…` : 'Reading the file…'));
     try { data.push({ ...await read(file, kind), kind }); } catch (e) { failed.push({ name: file.name, text: /^Not(Readable|Found)Error$/.test(e.name) ? 'This file could not be opened. It was changed or moved. Choose it again.' : e.message }); }
     if (!dialog.open) return; // closed while reading
   }
   if (!data.length) {
-    show(`<form method="dialog"><h2>${several ? 'These files were' : 'This file was'} not imported</h2>${failed.map((f) => `<p>${several ? `<b>${esc(f.name)}</b><br>` : ''}${esc(f.text)}</p>`).join('')}<div class="row end"><button class="main">Close</button></div></form>`);
+    show(`<form method="dialog">${windowTop(`${several ? 'These files were' : 'This file was'} not imported`)}${failed.map((f) => `<p>${several ? `<b>${esc(f.name)}</b><br>` : ''}${esc(f.text)}</p>`).join('')}<div class="row end"><button class="main">Close</button></div></form>`);
     return;
   }
   const { files, items } = combine(data, state), stop = new AbortController();
@@ -68,7 +69,7 @@ export async function openStatements(dialog, chosen, done) {
     ${several ? list(f, ['open', 'filled'], '') : `${items.length ? tip : ''}${list(f, ['open'], 'Choose a category')}${list(f, ['filled'], 'Filled in for you')}`}${list(f, ['out'], 'Left out', 'Choose a category if you want to add one of these.')}`;
   };
   const tip = `<p class="soft">Press “Always like this” and next time the same ${one} gets this name and category by itself.</p>`;
-  show(`<h2>${several ? `Import ${many(files.length, 'file', 'files')}` : esc(files[0].title || `${files[0].bank} statement`)}</h2>
+  show(`${windowTop(several ? `Import ${many(files.length, 'file', 'files')}` : files[0].title || `${files[0].bank} statement`)}
     ${failed.length ? `<div class="warn"><b>${many(failed.length, 'file was', 'files were')} not imported</b><ul>${failed.map((f) => `<li>${esc(f.name)}: ${esc(f.text)}</li>`).join('')}</ul></div>` : ''}
     ${several && items.length ? tip : ''}${files.map(part).join('')}
     <div class="pay-end"><p id="pay-sum" role="status"></p><div class="row end"><button type="button" class="quiet" id="pay-no">${items.length ? 'Cancel' : 'Close'}</button>${items.length ? '<button type="button" class="main" id="pay-go">Add</button>' : ''}</div></div>`);
@@ -129,7 +130,7 @@ export async function openStatements(dialog, chosen, done) {
 // Menu, Automatic choices: what “Always like this” has saved
 export function openRules(dialog) {
   const catOf = (r) => state.categories.find((c) => c.id === r.category);
-  dialog.innerHTML = `<h2>Automatic choices</h2>
+  dialog.innerHTML = `${windowTop('Automatic choices')}
     <p class="soft">${state.rules.length ? 'Payments from these names get this category by themselves when you import a file. Removing one does not change your entries.' : 'Nothing here yet. When you import a bank statement or an invoice, press “Always like this”.'}</p>
     <ul class="rules">${state.rules.map((r) => { const c = r.category === SKIP ? NO : catOf(r); return `<li><span><b>${esc(r.what || r.label)}</b>${r.what ? `<br><span class="soft">${esc(r.label)}</span>` : ''}</span><span class="about"><i style="${colorStyle(c?.color)}"></i>${esc(c?.name || 'Deleted category')}</span><button type="button" class="quiet danger" data-rule="${esc(r.id)}" aria-label="Remove ${esc(r.what || r.label)}">Remove</button></li>`; }).join('')}</ul>
     <form method="dialog" class="row end"><button class="main">Done</button></form>`;

@@ -1,4 +1,5 @@
 // The window that shows what a file would add, before anything is saved.
+import { windowTop } from './window.js';
 import { state, write } from './store.js';
 import { readFile, makePlan, planOps } from './importer.js';
 import { totals } from './model.js';
@@ -13,7 +14,7 @@ export async function openImport(dialog, file, done) {
   const show = (html) => { dialog.innerHTML = html; if (!dialog.open) dialog.showModal(); };
   let data;
   try { data = readFile(await file.text()); } catch (e) {
-    show(`<form method="dialog"><h2>This file was not imported</h2><p>${esc(e.message)}</p><div class="row end"><button class="main">Close</button></div></form>`);
+    show(`<form method="dialog">${windowTop('This file was not imported')}<p>${esc(e.message)}</p><div class="row end"><button class="main">Close</button></div></form>`);
     return;
   }
   const plan = makePlan(data, state);
@@ -34,7 +35,7 @@ export async function openImport(dialog, file, done) {
   const skipped = problems.filter((p) => p.skipped).length;
 
   show(`<form method="dialog" id="import">
-    <h2>${data.from === 'old' ? 'Import from the old app' : 'Import a backup'}</h2>
+    ${windowTop(data.from === 'old' ? 'Import from the old app' : 'Import a backup')}
     ${Date.parse(data.savedAt) ? `<p class="soft">File saved on ${new Date(data.savedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</p>` : ''}
     ${lines ? `<ul>${lines}</ul>` : '<p>There is nothing in this file to add.</p>'}
     ${different ? `<label class="check"><input type="checkbox" id="i-replace"><span><b>${many(different, 'item is', 'items are')} different here and in the file.</b> Your version stays. Tick this to use the version in the file.</span></label>

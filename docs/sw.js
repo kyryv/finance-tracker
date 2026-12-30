@@ -5,7 +5,7 @@
 const CACHE = 'ft2-1';
 const FONTS = ['sofia-sans-latin', 'sofia-sans-latin-ext', 'sofia-sans-extra-condensed-latin', 'commissioner-cyrillic', 'commissioner-cyrillic-ext'].map((f) => `fonts/${f}.woff2`);
 const SHELL = ['./', 'index.html', 'css/app.css', 'firebase-config.js', 'manifest.webmanifest', 'icon.svg', 'icons/icon-192.png', ...FONTS,
-  ...['alza', 'app', 'bankview', 'boxes', 'boxview', 'charts', 'colors', 'dates', 'demo', 'firebase', 'importer', 'importview', 'memory', 'model', 'moneta', 'money', 'notes', 'order', 'pdf', 'picker', 'prices', 'rates', 'statement', 'store', 'suggest', 'value', 'valueview', 'xlsx'].map((f) => `js/${f}.js`)];
+  ...['alza', 'app', 'bankview', 'boxes', 'boxview', 'charts', 'colors', 'dates', 'daypick', 'demo', 'firebase', 'importer', 'importview', 'memory', 'model', 'moneta', 'money', 'notes', 'order', 'pdf', 'picker', 'prices', 'rates', 'statement', 'store', 'suggest', 'value', 'valueview', 'window', 'xlsx'].map((f) => `js/${f}.js`)];
 const SDK = ['app', 'auth', 'firestore'].map((f) => `https://www.gstatic.com/firebasejs/10.14.1/firebase-${f}.js`);
 const fill = () => caches.open(CACHE).then((c) => c.addAll(SHELL).then(() => Promise.all(SDK.map((u) => c.add(u).catch(() => {})))));
 

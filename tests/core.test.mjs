@@ -1,8 +1,10 @@
+import { dateText } from '../docs/js/daypick.js';
+import { shiftDay } from '../docs/js/dates.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseAmount, formatMoney, formatNumber, toMinor, editable } from '../docs/js/money.js';
 import { isDate, shiftMonth, daysIn, dayLabel, today } from '../docs/js/dates.js';
-import { matches } from '../docs/js/suggest.js';
+import { matches, usual } from '../docs/js/suggest.js';
 import { totals, byNewest, readEntry, DEFAULT_CATEGORIES } from '../docs/js/model.js';
 
 test('amounts are read the way people write them', () => {
@@ -56,4 +58,22 @@ test('suggestions: the start of the name first, then the start of a word, then a
   assert.deepEqual(matches(names, 'СУП'), ['Супермаркет']);
   assert.deepEqual(matches(names, ' '), []); assert.deepEqual(matches(names, 'paul'), []);
   assert.equal(matches(Array.from({ length: 20 }, (_, i) => 'a' + i), 'a').length, 6);
+});
+test('suggestions are found without the marks on letters', () => {
+  assert.deepEqual(matches(['Káva', 'Čaj'], 'kav'), ['Káva']); assert.deepEqual(matches(['Káva', 'Čaj'], 'ca'), ['Čaj']);
+});
+test('usual names: the most used lately first, with the details of the newest entry', () => {
+  const e = (date, what, amount, more) => ({ type: 'expense', date, what, amount, currency: 'CZK', category: 'c1', ...more });
+  const list = [e('2026-12-20', 'Tea', 4500), e('2026-12-10', 'Rent', 950000), e('2026-12-09', 'tea', 4000, { category: 'c2' }), e('2026-11-10', 'Rent', 950000), e('2026-11-09', 'Rent', 900000),
+    e('2026-01-02', 'Skis', 1), e('2026-01-01', 'Skis', 1), e('2025-12-31', 'Skis', 1), e('2025-12-30', 'Skis', 1), e('2026-12-01', 'Salary', 1, { type: 'income' })];
+  const got = usual(list, 'expense', '2026-12-30');
+  assert.deepEqual(got.map((x) => x.name), ['Rent', 'Tea', 'Skis']);
+  assert.deepEqual(got.map((x) => x.regular), [true, false, true]);
+  assert.equal(got[1].category, 'c1'); assert.equal(got[1].amount, 4500);
+  assert.equal(usual([e('2026-12-02', 'X', 100), e('2026-12-01', 'X', 100, { currency: 'UAH' })], 'expense', '2026-12-30')[0].regular, false);
+});
+test('the date button says the day in short words', () => {
+  const now = '2026-01-01', says = (d) => dateText(d, now);
+  assert.deepEqual(['2026-01-01', '2025-12-31', '2025-12-29', '2026-01-05', '2025-12', ''].map(says), ['Today', 'Yesterday', 'Mon 29 Dec 2025', 'Mon 5 Jan', 'No day, Dec 2025', 'Choose a day']);
+  assert.equal(shiftDay('2028-02-28', 1), '2028-02-29'); assert.equal(shiftDay('2026-03-29', 1), '2026-03-30');
 });

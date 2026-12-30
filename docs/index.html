@@ -41,41 +41,22 @@
   <p id="banner" class="banner" hidden></p>
   <form id="form" class="panel form" autocomplete="off" novalidate>
     <h2 id="form-title" class="sr">New entry</h2>
-    <div class="line">
-      <div class="pick kind" role="group" aria-label="Kind of entry" id="f-type"><button type="button" data-v="expense">Expense</button><button type="button" data-v="income">Income</button><button type="button" data-v="exchange">Exchange</button></div>
-      <button type="button" class="quiet only-phone" id="f-close">Close</button>
-      <label class="field f-what">What<input id="f-what" maxlength="200" enterkeyhint="next"></label>
-      <label class="field f-amount"><span id="f-amount-label">Amount</span><input id="f-amount" inputmode="decimal" enterkeyhint="done"></label>
-      <label class="field f-cur">Currency<select id="f-cur"></select></label>
-      <div class="field f-date" role="group" aria-label="Date">
-        <div class="hints">Date<button type="button" class="link" data-back="0">Today</button><button type="button" class="link" data-back="1">Yesterday</button></div>
-        <div class="date"><select id="f-day" aria-label="Day"></select><select id="f-month" aria-label="Month"></select><select id="f-year" aria-label="Year"></select></div>
-      </div>
-    </div>
-    <div class="line" id="f-got" hidden>
-      <label class="field f-amount">You got<input id="f-to-amount" inputmode="decimal" enterkeyhint="done"></label>
-      <label class="field f-cur">Currency<select id="f-to-cur"></select></label>
-      <p class="soft" id="f-rate" aria-live="polite"></p>
-    </div>
-    <div class="line last">
-      <button type="button" class="picker" id="f-cat"></button>
-      <input id="f-note" class="box" maxlength="500" placeholder="Note" aria-label="Note">
-      <p class="error" id="f-error" role="alert" hidden></p>
-      <div class="actions"><button type="button" class="quiet danger" id="f-delete" hidden>Delete</button><button type="button" class="quiet" id="f-cancel" hidden>Cancel</button><button class="main" id="f-save">Add</button></div>
-    </div>
+    <div class="pick kind" role="group" aria-label="Kind of entry" id="f-type"><button type="button" data-v="expense">Expense</button><button type="button" data-v="income">Income</button><button type="button" data-v="exchange">Exchange</button></div>
+    <button type="button" class="icon" id="f-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <label class="field f-what">What<input id="f-what" maxlength="200" enterkeyhint="next"></label>
+    <div class="often only-phone" id="f-often" role="group" aria-label="Used most"></div>
+    <div class="field f-money"><label for="f-amount" id="f-amount-label">Amount</label><div class="money"><input id="f-amount" inputmode="decimal" enterkeyhint="done"><select id="f-cur" aria-label="Currency"></select></div></div>
+    <div class="field f-cat" id="f-cat-row"><span aria-hidden="true">Category</span><button type="button" class="picker" id="f-cat"></button></div>
+    <div class="field f-money" id="f-got" hidden><label for="f-to-amount">You got</label><div class="money"><input id="f-to-amount" inputmode="decimal" enterkeyhint="done"><select id="f-to-cur" aria-label="Currency you got"></select></div></div>
+    <div class="field f-date"><span aria-hidden="true">Date</span><button type="button" class="picker" id="f-date"></button></div>
+    <button type="button" class="link" id="f-note-open">Add a note</button>
+    <input id="f-note" class="box" maxlength="500" placeholder="Note" aria-label="Note" hidden>
+    <p class="soft" id="f-rate" aria-live="polite" hidden></p>
+    <p class="error" id="f-error" role="alert" hidden></p>
+    <button type="button" class="quiet danger" id="f-delete" hidden>Delete</button>
+    <button class="main" id="f-save">Add</button>
   </form>
   <section id="notes" class="notes" aria-label="Totals by currency"></section>
-
-  <div class="charts" id="charts" hidden>
-    <section class="panel" aria-labelledby="ring-title"><h2 id="ring-title">Where the money went</h2><div id="ring"></div></section>
-    <section class="panel" aria-labelledby="flow-title">
-      <h2 id="flow-title">Cash flow</h2>
-      <div id="flow-now" class="flow-now"></div>
-      <div id="flow" class="plot"></div>
-      <p id="flow-info" class="soft" hidden></p>
-      <details class="numbers"><summary>All months in numbers</summary><div class="scroll" id="flow-table"></div></details>
-    </section>
-  </div>
 
   <div class="columns">
     <section class="panel list" aria-label="Entries">
@@ -86,12 +67,27 @@
       </div>
       <div id="list"></div>
     </section>
-    <aside class="side" aria-label="Savings">
+    <aside class="side" aria-label="Charts and savings">
+      <div class="charts" id="charts" hidden>
+        <section class="panel" aria-labelledby="ring-title"><h2 id="ring-title">Where the money went</h2><div id="ring"></div></section>
+        <section class="panel" aria-labelledby="flow-title">
+          <h2 id="flow-title">Cash flow</h2>
+          <div id="flow-now" class="flow-now"></div>
+          <div id="flow" class="plot"></div>
+          <p id="flow-info" class="soft" hidden></p>
+          <details class="numbers"><summary>All months in numbers</summary><div class="scroll" id="flow-table"></div></details>
+        </section>
+      </div>
       <section id="boxes" class="panel" aria-label="Boxes" hidden></section>
     </aside>
   </div>
   <p id="sync" class="sync"></p>
-  <button type="button" id="open-form" class="main only-phone float">Add entry</button>
+  <nav class="tabs only-phone float" id="tabs" aria-label="Parts of the app">
+    <button type="button" data-tab="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11M12 20V4M20 20v-6"/></svg>Overview</button>
+    <button type="button" data-tab="entries"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Entries</button>
+    <button type="button" data-tab="boxes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16v11H4zM3 4h18v5H3zM10 13h4"/></svg>Boxes</button>
+    <button type="button" id="open-form" class="main" aria-label="Add entry"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+  </nav>
 </main>
 
 <div id="shade" hidden></div>
