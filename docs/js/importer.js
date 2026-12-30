@@ -16,7 +16,7 @@ const safeId = (v) => String(v).replace(/[^\w-]/g, '_').slice(0, 100);
 
 export function readFile(source) {
   let json;
-  try { json = JSON.parse(source.replace(/^\uFEFF/, '')); } catch { throw new Error('This file cannot be read. Choose a statement from PrivatBank (Excel) or MONETA (PDF), or the .json file made by "Download backup".'); }
+  try { json = JSON.parse(source.replace(/^\uFEFF/, '')); } catch { throw new Error('This file cannot be read. Choose a statement from PrivatBank (Excel) or MONETA (PDF), an invoice from Alza (PDF), or the .json file made by "Download backup".'); }
   if (json?.app !== 'finance-tracker') throw new Error('This is not a Finance Tracker backup. Choose the .json file made by "Download backup".');
   if (Array.isArray(json.transactions)) return readOld(json);
   if (json.version === 2 && Array.isArray(json.entries)) return readOwn(json);

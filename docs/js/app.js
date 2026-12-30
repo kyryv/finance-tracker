@@ -80,7 +80,7 @@ function draw() {
   $('m-next').disabled = month === 'all' || month >= all[0];
 
   const here = month === 'all' ? state.entries : state.entries.filter((e) => monthOf(e.date) === month);
-  setHtml($('notes'), here.length ? notesHtml(here) : `<p class="empty">${state.entries.length ? `Nothing in ${month === 'all' ? 'any month' : monthLabel(month)} yet.` : 'Add your first entry, or choose Menu, then “Import a file” to bring in a bank statement or a backup.'}</p>`);
+  setHtml($('notes'), here.length ? notesHtml(here) : `<p class="empty">${state.entries.length ? `Nothing in ${month === 'all' ? 'any month' : monthLabel(month)} yet.` : 'Add your first entry, or choose Menu, then “Import a file” to bring in a bank statement, an Alza invoice or a backup.'}</p>`);
   ensureRates();
   drawCharts(here, all);
   drawList(here);
@@ -430,12 +430,17 @@ $('menu-btn').onclick = () => menu($('menu').hidden);
 document.addEventListener('click', (e) => { if (!e.target.closest('.menu') || e.target.closest('#menu')) menu(false); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !dialog.open) { if (!$('menu').hidden) menu(false); else closeForm(); } });
 $('do-import').onclick = () => { $('file').value = ''; $('file').click(); };
-$('file').onchange = async () => {
-  const f = $('file').files[0];
-  if (!f) return;
+// Several files: one window after the other
+$('file').onchange = async () => { for (const f of [...$('file').files]) { 
+  await openFile(f);
+  if (!dialog.open) continue;
+  if (!toast.box.hidden) dialog.append(toast.box); // “Undo” of the file before
+  await new Promise((r) => dialog.addEventListener('close', r, { once: true }));
+} };
+async function openFile(f) {
   const done = (text, m, undo) => { toast(text, undo && { label: 'Undo', run: undo }); if (m) showMonth(m); }, kind = await kindOf(f);
-  if (kind) openStatement(dialog, f, kind, done); else openImport(dialog, f, done);
-};
+  await (kind ? openStatement(dialog, f, kind, done) : openImport(dialog, f, done));
+}
 $('do-rules').onclick = () => openRules(dialog);
 $('do-backup').onclick = () => {
   const a = document.createElement('a');

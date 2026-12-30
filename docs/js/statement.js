@@ -64,10 +64,27 @@ export function readPrivat(rows) {
   return { bank: 'PrivatBank', payments, problems };
 }
 
-const near = (a, b) => (b.length === 7 ? monthOf(a) === b : Math.abs(Date.parse(a) - Date.parse(b)) <= DAY);
+const near = (a, b, days = 1) => (b.length === 7 ? monthOf(a) === b : Math.abs(Date.parse(a) - Date.parse(b)) <= days * DAY);
+
+// Orders from Alza. The bank has one payment for a whole order. The id of each product holds the order and its total: al-<order>-<total>-<number>.
+// Alza can send the invoice days after the payment, so a payment with its name may be further away.
+const daysFor = (name) => (/alza/i.test(name) ? 10 : 1);
+const ORDER = /^al-(\w+)-(\d+)-\d+$/;
+function ordersOf(entries) {
+  const out = new Map();
+  for (const e of entries) { const m = e.id.match(ORDER); if (m) out.set(m[1], { total: +m[2], currency: e.currency, date: e.date, count: (out.get(m[1])?.count || 0) + 1 }); }
+  return [...out.values()];
+}
+// The entry that is this whole order: from a bank statement, or written by hand as one sum. The products replace it.
+export function paidAs(order, entries) {
+  const price = `Paid ${formatMoney(order.total, order.currency)}`;
+  return entries.filter((e) => e.type === 'expense' && !ORDER.test(e.id) && (/^(pb|mb)-/.test(e.id) || order.count > 1)
+    && ((e.amount === order.total && e.currency === order.currency) || e.note === price || e.note.startsWith(price + ',')) && near(order.date, e.date, daysFor(e.what)))
+    .sort((a, b) => /alza/i.test(b.what) - /alza/i.test(a.what) || Math.abs(Date.parse(a.date) - Date.parse(order.date)) - Math.abs(Date.parse(b.date) - Date.parse(order.date)))[0] || null;
+}
 // Did the person already write this payment down by hand?
 function sameByHand(p, e) {
-  if (/^(pb|mb)-/.test(e.id) || !near(p.date, e.date)) return false;
+  if (/^(pb|mb|al)-/.test(e.id) || !near(p.date, e.date)) return false;
   const is = (amount, currency) => (p.amount === amount && p.currency === currency) || (p.shopAmount === amount && p.shopCurrency === currency);
   if (e.type === 'exchange') return p.type === 'expense' ? is(e.amount, e.currency) : is(e.toAmount, e.toCurrency);
   return e.type === p.type && is(e.amount, e.currency);
@@ -75,7 +92,7 @@ function sameByHand(p, e) {
 
 // state: 'open' = needs a category, 'filled' = recognised, 'out' = left out for a reason
 export function prepare(payments, here) {
-  const mine = new Set(here.entries.map((e) => e.id)), rules = new Map(here.rules.map((r) => [r.id, r])), used = new Set();
+  const mine = new Set(here.entries.map((e) => e.id)), orders = ordersOf(here.entries), rules = new Map(here.rules.map((r) => [r.id, r])), used = new Set();
   const has = (id, type) => here.categories.some((c) => c.id === id && c.type === type);
   // Paid and returned: the same name and amount, first out, then back, within 60 days
   const back = new Map(), oldest = [...payments].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
@@ -95,6 +112,8 @@ export function prepare(payments, here) {
     }
     // Cash from an ATM is still the person's money. What they buy with it is the expense.
     if (p.type === 'expense' && (p.cash || isCash(p.kind))) return { ...it, category: SKIP, state: 'out', why: 'Cash from an ATM is not an expense. Add what you buy with it yourself.' };
+    const bought = p.type === 'expense' && !ORDER.test(p.id) && orders.find((o) => ((o.total === p.amount && o.currency === p.currency) || (o.total === p.shopAmount && o.currency === p.shopCurrency)) && near(p.date, o.date, daysFor(p.text)));
+    if (bought) { orders.splice(orders.indexOf(bought), 1); return { ...it, category: SKIP, state: 'out', why: `Already in your entries as an Alza order with ${bought.count} ${bought.count === 1 ? 'product' : 'products'}.` }; }
     const twin = here.entries.find((e) => !used.has(e.id) && sameByHand(p, e));
     if (twin) { used.add(twin.id); return { ...it, category: SKIP, state: 'out', why: `You may have added this already: “${twin.what}”, ${formatMoney(twin.amount, twin.currency)}.` }; }
     if (it.saved) return { ...it, category: rule.category, what: rule.what || it.what, always: true, state: rule.category === SKIP ? 'out' : 'filled' };
@@ -110,7 +129,8 @@ export function prepare(payments, here) {
 // Which items change together with this one, because they are "always like this" too
 export const alike = (items, it) => items.filter((x) => x !== it && x.type === it.type && x.key === it.key && x.state !== 'out');
 
-export function statementOps(items, here, now = Date.now()) {
+// replaced: an entry that these items take the place of
+export function statementOps(items, here, now = Date.now(), replaced = null) {
   const catOf = (it) => here.categories.find((c) => c.id === it.category && c.type === it.type), ops = [], rules = new Map();
   const add = items.filter(catOf).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   add.forEach((it, i) => {
@@ -126,5 +146,6 @@ export function statementOps(items, here, now = Date.now()) {
     const old = here.rules.find((r) => r.id === id);
     if (!old || ['category', 'what'].some((f) => old[f] !== data[f])) ops.push({ do: 'set', col: 'rules', id, data });
   }
+  if (replaced && ops.some((o) => o.col === 'entries')) ops.push({ do: 'delete', col: 'entries', id: replaced.id });
   return ops;
 }

@@ -5,8 +5,8 @@ import { isCurrency, toMinor, formatMoney } from './money.js';
 import { shortId, LIMITS } from './model.js';
 
 const clean = (s) => s.replace(/\s+/g, ' ').trim();
-// Pieces of text next to each other → cells of the table
-function cells(items) {
+// Pieces of text next to each other → cells of the table. stop: a place where a new cell always starts.
+export function cells(items, stop = null) {
   const lines = [];
   for (const it of [...items].sort((a, b) => a.y - b.y)) {
     const line = lines.at(-1);
@@ -16,7 +16,7 @@ function cells(items) {
     const out = [];
     for (const it of all.sort((a, b) => a.x - b.x)) {
       const last = out.at(-1), gap = last ? it.x - last.end : 0;
-      if (last && gap < it.h) { last.s += (gap > it.h * 0.12 ? ' ' : '') + it.s; last.end = Math.max(last.end, it.x + it.w); } else out.push({ s: it.s, x: it.x, end: it.x + it.w, y, h: it.h });
+      if (last && gap < it.h && !(stop !== null && Math.abs(it.x - stop) < 1.5)) { last.s += (gap > it.h * 0.12 ? ' ' : '') + it.s; last.end = Math.max(last.end, it.x + it.w); } else out.push({ s: it.s, x: it.x, end: it.x + it.w, y, h: it.h });
     }
     return out.map((c) => ({ ...c, s: clean(c.s) }));
   });
@@ -62,7 +62,7 @@ export function readMoneta(pages) {
         key: !text && !cash ? `? ${base}` : clean(name.toLowerCase().replace(/\d{3,}/g, ' ')) || name.toLowerCase(), ...(message && { message }), ...(cash && { cash: true }) });
     });
   }
-  if (!found) throw new Error('This PDF is not an account statement from MONETA. A scan or a photo saved as PDF cannot be read.');
+  if (!found) throw new Error('This PDF is not an account statement from MONETA or an invoice from Alza. A scan or a photo saved as PDF cannot be read.');
   if (!payments.length && !problems.length) throw new Error('There are no payments in this statement.');
   if (!currency) { currency = 'CZK'; problems.push('The currency of the account could not be read, so Czech korunas were used.'); }
   for (const p of payments) { p.currency = currency; p.amount = toMinor(p.number, currency); delete p.number; }

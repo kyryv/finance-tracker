@@ -206,6 +206,7 @@ dialog.wide { width: min(44rem, calc(100vw - 2rem)); } .wide h3 { margin-top: 1.
   #toast { bottom: 5.2rem; width: max-content; }
   dialog { padding: 1.1rem; } dialog th:nth-child(2), dialog td:nth-child(2) { display: none; } dialog th, dialog td { padding-inline: .25rem 0; }
   .vals { grid-template-columns: 1fr; }
+  .goods .pay-top { flex-wrap: wrap; justify-content: space-between; row-gap: .2rem; } .goods .pay-name { order: 3; flex: 1 0 100%; }
   .pays > li > p, .pay-pick { padding-left: 0; } .pay-day { flex-basis: auto; } .pay-pick .picker { flex: 1 1 0; min-width: 0; } .always { min-height: 48px; padding-inline: .7rem; } .pay-end { bottom: -1.1rem; margin: 0 -1.1rem -1.1rem; padding: .7rem 1.1rem 1rem; flex-direction: column; align-items: stretch; gap: .5rem; } .pay-end p { font-size: .9375rem; }
   .cats li { grid-template-columns: 26px 36px 1fr 6.6rem; } .cats li > :nth-child(5) { grid-column: 4; justify-self: end; }
 }
