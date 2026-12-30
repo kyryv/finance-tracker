@@ -7,6 +7,7 @@ import * as store from './store.js';
 import { makeBackup } from './importer.js';
 import { openImport } from './importview.js';
 import { noteHtml, totalHtml } from './notes.js';
+import { makePicker } from './picker.js';
 import { makeRates, overview, convert } from './rates.js';
 import { memory } from './memory.js';
 
@@ -21,7 +22,7 @@ const PAGE = 150;
 let month = monthOf(today()); // or 'all'
 let filter = '', search = '', shown = PAGE;
 let editing = null;           // id of the entry in the form
-let type = 'expense', group = 'living';
+let type = 'expense';
 let source = null;
 let target = isCurrency(recall('target')) ? recall('target') : 'CZK'; // everything together is shown in this currency
 const rates = makeRates({
@@ -75,6 +76,7 @@ function draw() {
   drawSavings();
   drawKnown();
   drawCategories();
+  drawCurrencies();
   $('banner').hidden = !state.damaged && !DEMO;
   $('banner').textContent = DEMO ? 'This is a demo with invented data. Nothing you do here is saved.'
     : `${state.damaged} stored ${state.damaged === 1 ? 'item' : 'items'} could not be read and ${state.damaged === 1 ? 'is' : 'are'} missing from the totals.`;
@@ -82,8 +84,8 @@ function draw() {
 }
 function notesHtml(here) {
   const own = totals(here), all = overview(here, target, rates.rate);
-  const used = [...new Set([target, ...totals(state.entries).keys(), 'CZK', 'UAH', 'EUR'])].sort();
-  const choices = options([...used, ...CURRENCIES.map(([c]) => c).filter((c) => !used.includes(c))].map((c) => [c, c]), target);
+  const used = [...new Set([target, ...totals(state.entries).keys(), ...state.currencies])];
+  const choices = options([...state.currencies, ...used.filter((c) => !state.currencies.includes(c))].map((c) => [c, c]), target);
   const missing = [...all.missing].map(([cur, n]) => `${n} in ${cur}`).join(', ');
   const info = all.exact ? '' : rates.status === 'loading' && missing ? 'Loading exchange rates…'
     : missing ? `Not included, because there is no exchange rate: ${esc(missing)}.${rates.status === 'failed' ? ' The rates could not be loaded. They are tried again when you are online.' : ''}`
@@ -144,23 +146,17 @@ function drawSync() {
 addEventListener('online', drawSync); addEventListener('offline', drawSync);
 
 // ---- form ----
-const chosenCat = () => $('f-cat').querySelector('input:checked')?.value || '';
-function drawCategories(chosen = chosenCat()) {
-  const list = state.categories.filter((c) => c.type === type);
-  setHtml($('f-cat'), `<legend class="sr">Category</legend>${list.map((c) => `<label class="chip" style="${colorStyle(c.color)}"><input type="radio" name="category" value="${esc(c.id)}"><span>${esc(c.name)}</span></label>`).join('')}<button type="button" class="chip-new" id="c-new">New category</button>`);
-  $('f-cat').querySelectorAll('input').forEach((i) => { i.checked = i.value === chosen; });
-}
+const category = makePicker($('f-cat'), 'Category', () => error(''));
+const drawCategories = (chosen) => category.draw(state.categories.filter((c) => c.type === type), chosen);
 function setType(v) {
   type = v; press($('f-type'), v);
   const swap = v === 'exchange';
-  $('f-group').hidden = v !== 'expense';
   $('f-cat').hidden = swap; $('f-got').hidden = !swap;
   $('f-amount-label').textContent = swap ? 'You paid' : 'Amount';
   $('f-what').placeholder = swap ? 'Exchange' : '';
   if (swap) drawRate();
   drawCategories(); drawKnown();
 }
-function setGroup(v) { group = v; press($('f-group'), v); }
 function setDate(date) {
   const y = +date.slice(0, 4), now = +today().slice(0, 4);
   const years = [...new Set([now + 1, now, ...state.entries.map((e) => +e.date.slice(0, 4)), y])].sort((a, b) => b - a);
@@ -173,8 +169,15 @@ function drawDays(day) {
   $('f-day').innerHTML = options([['', 'No day'], ...Array.from({ length: max }, (_, i) => [i + 1, i + 1])], day ? Math.min(day, max) : '');
 }
 function setCurrency(cur, field = 'f-cur') {
-  const list = CURRENCIES.some(([c]) => c === cur) ? CURRENCIES : [...CURRENCIES, [cur, '']];
-  $(field).innerHTML = options(list.map(([c]) => [c, c]), cur);
+  const list = state.currencies.includes(cur) ? state.currencies : [...state.currencies, cur];
+  $(field).innerHTML = options(list.map((c) => [c, c]), cur);
+}
+// The list of currencies changed, here or on another device: keep what is chosen in the form.
+function drawCurrencies() {
+  const now = state.currencies.join();
+  if (now === drawCurrencies.last) return;
+  drawCurrencies.last = now;
+  for (const f of ['f-cur', 'f-to-cur']) if ($(f).value) setCurrency($(f).value, f);
 }
 // Under an exchange: the rate you got, next to the central bank rate of that day.
 function drawRate() {
@@ -200,10 +203,10 @@ function fillForm(e) {
   $('f-cancel').hidden = $('f-delete').hidden = !e;
   $('f-what').value = e?.what ?? ''; $('f-note').value = e?.note ?? '';
   $('f-amount').value = e ? editable(e.amount, e.currency) : '';
-  setGroup(e?.group ?? 'living');
-  setCurrency(e?.currency ?? recall('currency') ?? 'CZK');
+  const last = recall('currency') ?? 'CZK';
+  setCurrency(e?.currency ?? (state.currencies.includes(last) ? last : state.currencies[0]));
   $('f-to-amount').value = e?.toAmount ? editable(e.toAmount, e.toCurrency) : '';
-  setCurrency(e?.toCurrency ?? ($('f-cur').value === 'UAH' ? 'CZK' : 'UAH'), 'f-to-cur');
+  setCurrency(e?.toCurrency ?? (state.currencies.find((c) => c !== $('f-cur').value) || $('f-cur').value), 'f-to-cur');
   if (e) setDate(e.date);
   setType(e?.type ?? type);
   drawCategories(e?.category ?? '');
@@ -222,7 +225,6 @@ function closeForm() {
   if (editing) { type = 'expense'; fillForm(null); setDate(today()); }
 }
 $('f-type').onclick = (e) => { if (e.target.dataset.v) setType(e.target.dataset.v); };
-$('f-group').onclick = (e) => { if (e.target.dataset.v) setGroup(e.target.dataset.v); };
 $('form').addEventListener('input', () => { error(''); drawRate(); }); $('form').addEventListener('change', drawRate);
 $('f-year').onchange = $('f-month').onchange = () => drawDays(+$('f-day').value || null);
 $('form').addEventListener('click', (e) => {
@@ -230,17 +232,11 @@ $('form').addEventListener('click', (e) => {
   if (back === undefined) return;
   const d = new Date(); d.setDate(d.getDate() - back); setDate(today(d));
 });
-// A known name brings back its category and kind.
+// A known name brings back its category.
 $('f-what').onchange = () => {
   const same = !editing && state.entries.find((e) => e.type === type && sameName(e.what, $('f-what').value));
-  if (same && !chosenCat()) { drawCategories(same.category); if (same.group) setGroup(same.group); }
+  if (same && !category.value) drawCategories(same.category);
 };
-$('f-cat').onchange = () => { error(''); const c = catOf(chosenCat()); if (c?.group) setGroup(c.group); };
-$('f-cat').addEventListener('click', async (e) => {
-  if (e.target.id !== 'c-new') return;
-  const c = await askCategory();
-  if (c) { drawCategories(c.id); if (c.group) setGroup(c.group); }
-});
 $('f-close').onclick = $('f-cancel').onclick = $('shade').onclick = closeForm;
 $('open-form').onclick = () => openForm(null);
 $('form').onsubmit = (ev) => {
@@ -255,10 +251,13 @@ $('form').onsubmit = (ev) => {
     if (more.toCurrency === currency) return error('Choose two different currencies.', 'f-to-cur');
     try { more.toAmount = parseAmount($('f-to-amount').value, more.toCurrency); } catch (e) { return error(e.message.replace('the amount', 'the amount you got'), 'f-to-amount'); }
   }
-  const category = swap ? '' : chosenCat();
-  if (!swap && !category) { error('Choose a category.'); $('f-cat').querySelector('input')?.focus(); return; }
+  const cat = swap ? '' : category.value;
+  if (!swap && !cat) return error('Choose a category.', 'f-cat');
+  // Surviving or Living comes from the category. An entry that keeps its category keeps what it had.
+  const old = editing && state.entries.find((e) => e.id === editing);
+  const group = type !== 'expense' ? null : old && old.category === cat && old.group ? old.group : catOf(cat)?.group || 'living';
   const date = formDate();
-  const fields = { type, date, what, amount, currency, ...more, category, group: type === 'expense' ? group : null, note: $('f-note').value.trim() };
+  const fields = { type, date, what, amount, currency, ...more, category: cat, group, note: $('f-note').value.trim() };
   remember('currency', currency);
   const m = monthOf(date), other = month !== 'all' && m !== month;
   const look = other ? { label: `Show ${monthLabel(m)}`, run: () => showMonth(m) } : null;
@@ -294,34 +293,30 @@ const dialog = $('dialog');
 const kinds = [['surviving', 'Surviving'], ['living', 'Living'], ['income', 'Income']];
 const fromKind = (k) => (k === 'income' ? { type: 'income', group: null } : { type: 'expense', group: k });
 const nextSort = () => Math.max(-1, ...state.categories.map((c) => c.sort)) + 1;
-function askCategory() {
-  return new Promise((done) => {
-    dialog.innerHTML = `<form method="dialog"><h2>New category</h2><label class="field">Name<input id="c-name" maxlength="${LIMITS.category}"></label>
-      ${type === 'income' ? '' : `<label class="field">Usually<select id="c-kind">${options(kinds.slice(0, 2), group)}</select></label>`}
-      <p class="error" id="c-error" role="alert" hidden></p>
-      <div class="row end"><button type="button" class="quiet" id="c-cancel">Cancel</button><button class="main">Create category</button></div></form>`;
-    dialog.showModal();
-    let made = null;
-    $('c-cancel').onclick = () => dialog.close();
-    dialog.querySelector('form').onsubmit = (e) => {
-      const name = $('c-name').value.trim(), there = state.categories.find((c) => c.type === type && sameName(c.name, name));
-      if (!name) { e.preventDefault(); $('c-error').hidden = false; $('c-error').textContent = 'Write a name.'; return; }
-      made = there || { ...fromKind(type === 'income' ? 'income' : $('c-kind').value), name, color: freeColor(state.categories), sort: nextSort() };
-      if (!there) { made.id = freeId(type, name); store.saveCategory(made); if (!state.categories.some((c) => c.id === made.id)) state.categories.push(made); }
-    };
-    dialog.addEventListener('close', () => done(made), { once: true });
-  });
-}
 // The usual id belongs to the name. After a rename it may be taken by the renamed category.
 function freeId(t, name) { let id = categoryId(t, name); while (state.categories.some((c) => c.id === id)) id += 'x'; return id; }
-$('do-cats').onclick = () => {
+function openCategories(message = '') {
   const used = new Map();
   state.entries.forEach((e) => used.set(e.category, (used.get(e.category) || 0) + 1));
-  dialog.innerHTML = `<form method="dialog"><h2>Categories</h2><p class="soft">Changing Surviving or Living here affects new entries only. A category can be deleted when no entry uses it. Click a colour to change it.</p>
+  dialog.innerHTML = `<h2>Categories</h2>
+    <form class="adder" id="c-add"><label class="field grow">New category<input id="c-name" maxlength="${LIMITS.category}"></label><label class="field">Kind<select id="c-kind">${options(kinds, 'living')}</select></label><button class="main">Add</button></form>
+    <p class="error" id="c-error" role="alert"${message ? '' : ' hidden'}>${esc(message)}</p>
+    <p class="soft">The category decides if an entry is Surviving or Living. A change here is for new entries. Click a colour to change it. A category can be deleted when no entry uses it.</p>
     <ul class="cats">${state.categories.map((c) => `<li data-id="${esc(c.id)}"><button type="button" class="swatch" style="${colorStyle(c.color)}" aria-label="Colour of ${esc(c.name)}" aria-expanded="false"></button><input value="${esc(c.name)}" maxlength="${LIMITS.category}" aria-label="Name of ${esc(c.name)}">
       ${c.type === 'income' ? '<span class="soft">Income</span>' : `<select aria-label="Kind of ${esc(c.name)}">${options(kinds.slice(0, 2), c.group)}</select>`}
       ${used.get(c.id) ? `<span class="soft">${used.get(c.id)} ${used.get(c.id) === 1 ? 'entry' : 'entries'}</span>` : `<button type="button" class="quiet danger" aria-label="Delete ${esc(c.name)}">Delete</button>`}</li>`).join('')}</ul>
-    <div class="row end"><button class="main">Done</button></div></form>`;
+    <form method="dialog" class="row end"><button class="main">Done</button></form>`;
+  $('c-add').onsubmit = (e) => {
+    e.preventDefault();
+    const name = $('c-name').value.trim(), kind = fromKind($('c-kind').value);
+    const no = !name ? 'Write a name.' : state.categories.some((c) => c.type === kind.type && sameName(c.name, name)) ? `There is already a category “${name}”.` : '';
+    if (no) { $('c-error').textContent = no; $('c-error').hidden = false; $('c-name').focus(); return; }
+    const made = { id: freeId(kind.type, name), ...kind, name, color: freeColor(state.categories), sort: nextSort() };
+    store.saveCategory(made);
+    if (!catOf(made.id)) { state.categories.push(made); draw(); }
+    openCategories(); $('c-name').focus();
+    toast(`Added “${name}”`);
+  };
   dialog.querySelector('.cats').onchange = (e) => {
     const li = e.target.closest('li'), c = state.categories.find((x) => x.id === li.dataset.id);
     if (!c) return;
@@ -342,8 +337,24 @@ $('do-cats').onclick = () => {
     }
     if (name) { store.saveCategory({ ...catOf(li.dataset.id), color: name }); const b = li.querySelector('.swatch'); b.style.cssText = colorStyle(name); b.setAttribute('aria-expanded', 'false'); li.querySelector('.palette').remove(); b.focus(); }
   };
-  dialog.showModal();
-};
+  if (!dialog.open) dialog.showModal();
+}
+$('do-cats').onclick = () => openCategories();
+
+// ---- currencies ----
+function openCurrencies() {
+  const mine = state.currencies, nameOf = (c) => CURRENCIES.find(([code]) => code === c)?.[1] || c, rest = CURRENCIES.filter(([c]) => !mine.includes(c));
+  const save = (codes) => { store.saveCurrencies(codes); state.currencies = codes; draw(); openCurrencies(); };
+  dialog.innerHTML = `<h2>Currencies</h2>
+    ${rest.length ? `<form class="adder" id="u-add"><label class="field grow">New currency<select id="u-code">${options(rest.map(([c, n]) => [c, `${c}, ${n}`]), '')}</select></label><button class="main">Add</button></form>` : ''}
+    <p class="soft">These are offered when you add an entry. Removing one here does not change your entries.</p>
+    <ul class="curs">${mine.map((c) => `<li><b>${esc(c)}</b><span>${esc(nameOf(c))}</span>${mine.length > 2 ? `<button type="button" class="quiet danger" data-code="${esc(c)}" aria-label="Remove ${esc(nameOf(c))}">Remove</button>` : ''}</li>`).join('')}</ul>
+    <form method="dialog" class="row end"><button class="main">Done</button></form>`;
+  if (rest.length) $('u-add').onsubmit = (e) => { e.preventDefault(); const c = $('u-code').value; save([...mine, c]); toast(`Added ${nameOf(c)}`); };
+  dialog.querySelector('.curs').onclick = (e) => { const c = e.target.dataset.code; if (c) save(mine.filter((x) => x !== c)); };
+  if (!dialog.open) dialog.showModal();
+}
+$('do-curs').onclick = openCurrencies;
 
 // ---- menu, files ----
 const menu = (open) => { $('menu').hidden = !open; $('menu-btn').setAttribute('aria-expanded', open); };

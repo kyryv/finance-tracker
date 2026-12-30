@@ -1,10 +1,13 @@
 // The data the screen shows, and every change to it.
+import { isCurrency, START_CURRENCIES } from './money.js';
 import { readEntry, readCategory, readBalance, byNewest, byOrder, DEFAULT_CATEGORIES } from './model.js';
 
-const COLS = { entries: [readEntry, byNewest], categories: [readCategory, byOrder], balances: [readBalance, null] };
+const COLS = { entries: [readEntry, byNewest], categories: [readCategory, byOrder], balances: [readBalance, null], settings: [(id, d) => ({ id, ...d }), null] };
+const NEEDED = ['entries', 'categories', 'balances']; // the app opens without the settings, for example offline after an update
+const EMPTY = () => ({ entries: [], categories: [], balances: [], settings: [], currencies: [...START_CURRENCIES], ready: false, pending: false, damaged: 0 });
 const BATCH = 400; // Firestore takes 500 writes at once
 
-export const state = { entries: [], categories: [], balances: [], ready: false, pending: false, damaged: 0 };
+export const state = EMPTY();
 let storage, stops = [], onChange = () => {}, onFail = () => {};
 
 export function start(source, { change, fail }) {
@@ -17,11 +20,15 @@ export function start(source, { change, fail }) {
     damaged[col] = items.filter((x) => !x).length;
     state[col] = items.filter(Boolean);
     if (order) state[col].sort(order);
+    if (col === 'settings') {
+      const codes = state.settings.find((s) => s.id === 'currencies')?.codes, good = Array.isArray(codes) ? [...new Set(codes.filter(isCurrency))] : [];
+      state.currencies = good.length ? good : [...START_CURRENCIES];
+    }
     pending[col] = waiting;
     // A new device without a connection has an empty copy. Wait for the server before believing it.
     seen[col] = seen[col] || docs.length > 0 || fromServer;
     if (col === 'categories' && fromServer && !docs.length && !seeded) { seeded = true; write(DEFAULT_CATEGORIES.map(put('categories'))); }
-    state.ready = Object.keys(COLS).every((c) => seen[c]);
+    state.ready = NEEDED.every((c) => seen[c]);
     state.pending = Object.values(pending).some(Boolean);
     state.damaged = Object.values(damaged).reduce((a, b) => a + b, 0);
     onChange();
@@ -29,7 +36,7 @@ export function start(source, { change, fail }) {
 }
 export function stop() {
   stops.forEach((s) => s()); stops = [];
-  Object.assign(state, { entries: [], categories: [], balances: [], ready: false, pending: false, damaged: 0 });
+  Object.assign(state, EMPTY());
 }
 
 const put = (col) => ({ id, ...data }) => ({ do: 'set', col, id, data });
@@ -62,4 +69,5 @@ export function removeEntry(id) {
 }
 export const restoreEntry = (e) => write([put('entries')(e)]);
 export const saveCategory = (c) => write([put('categories')(c)]);
+export const saveCurrencies = (codes) => write([{ do: 'set', col: 'settings', id: 'currencies', data: { codes } }]);
 export const removeCategory = (id) => write([{ do: 'delete', col: 'categories', id }]);

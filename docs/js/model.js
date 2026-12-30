@@ -5,6 +5,7 @@
 // exchange: the same with type 'exchange', no category and no group: amount and currency were given,
 //           toAmount and toCurrency were received. It is neither spending nor income.
 // category: { id, name, type: 'expense'|'income', group, color (name, see colors.js), sort }
+// settings: { id: 'currencies', codes: ['UAH', …] }: the currencies offered in the form
 // balance:  { id: '2026-11_CZK', month, currency, amount } (month-end savings from the old app)
 import { isDate, isMonth, monthOf } from './dates.js';
 import { isCurrency } from './money.js';

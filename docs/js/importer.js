@@ -78,7 +78,8 @@ function readOwn(json) {
   });
   return { from: 'own', savedAt: json.exportedAt, problems,
     entries: read(json.entries, readEntry, 'Entry'), categories: read(json.categories, readCategory, 'Category'),
-    balances: read(json.balances, readBalance, 'Savings balance') };
+    balances: read(json.balances, readBalance, 'Savings balance'),
+    currencies: Array.isArray(json.currencies) ? json.currencies.filter(isCurrency) : [] };
 }
 
 const differs = (a, b, fields) => fields.some((f) => a[f] !== b[f]);
@@ -116,12 +117,14 @@ export function makePlan(file, here) {
   const have = new Map(here.balances.map((b) => [b.id, b]));
   const addBalances = file.balances.filter((b) => !have.has(b.id));
   const changedBalances = file.balances.filter((b) => have.has(b.id) && have.get(b.id).amount !== b.amount);
-  return { add, same, changed, addCategories, addBalances, changedBalances, problems: file.problems };
+  const addCurrencies = (file.currencies || []).filter((c) => here.currencies && !here.currencies.includes(c));
+  return { currencies: addCurrencies.length ? [...here.currencies, ...addCurrencies] : null, add, same, changed, addCategories, addBalances, changedBalances, problems: file.problems };
 }
 
 export function planOps(plan, { replace = false } = {}) {
   const set = (col) => ({ id, ...data }) => ({ do: 'set', col, id, data });
   const ops = [...plan.addCategories.map(set('categories')), ...plan.add.map(set('entries')), ...plan.addBalances.map(set('balances'))];
+  if (plan.currencies) ops.push({ do: 'set', col: 'settings', id: 'currencies', data: { codes: plan.currencies } });
   if (replace) {
     ops.push(...plan.changed.map(({ mine, file }) => set('entries')({ ...file, createdAt: mine.createdAt })));
     ops.push(...plan.changedBalances.map(set('balances')));
@@ -131,5 +134,5 @@ export function planOps(plan, { replace = false } = {}) {
 
 export const makeBackup = (here, now = new Date()) => ({
   app: 'finance-tracker', version: 2, exportedAt: now.toISOString(),
-  entries: here.entries, categories: here.categories, balances: here.balances,
+  entries: here.entries, categories: here.categories, balances: here.balances, currencies: here.currencies,
 });

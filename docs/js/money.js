@@ -10,6 +10,9 @@ export const CURRENCIES = [
 const symbols = new Map(CURRENCIES.map(([code, , sym]) => [code, sym]));
 const NO_SMALL_UNIT = new Set(['JPY', 'KRW']);
 
+// In the form until the person changes the list (Menu, Currencies)
+export const START_CURRENCIES = ['UAH', 'CZK', 'EUR', 'JPY', 'USD'];
+
 export const isCurrency = (c) => typeof c === 'string' && /^[A-Z]{3}$/.test(c);
 export const digitsOf = (cur) => (NO_SMALL_UNIT.has(cur) ? 0 : 2);
 export const symbolOf = (cur) => symbols.get(cur) || cur;

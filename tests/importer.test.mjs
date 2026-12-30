@@ -87,3 +87,9 @@ test('other files are refused with a reason', () => {
   assert.throws(() => readFile('{"a":1}'), /not a Finance Tracker backup/);
   assert.throws(() => readFile('{"app":"finance-tracker","version":3}'), /newer version/);
 });
+test('a backup brings its currencies back and removes none', () => {
+  const file = readFile(JSON.stringify(makeBackup({ ...empty(), currencies: ['CZK', 'PLN'] })));
+  const ops = planOps(makePlan(file, { ...empty(), currencies: ['UAH', 'CZK'] }));
+  assert.deepEqual(ops, [{ do: 'set', col: 'settings', id: 'currencies', data: { codes: ['UAH', 'CZK', 'PLN'] } }]);
+  assert.deepEqual(planOps(makePlan(file, { ...empty(), currencies: ['PLN', 'CZK'] })), []);
+});

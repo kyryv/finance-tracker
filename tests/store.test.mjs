@@ -50,3 +50,10 @@ test('damaged items are counted', () => {
 test('the demo data is valid on any day', () => {
   for (const day of ['2026-12-29', '2026-03-01', '2028-02-29', '2026-05-31']) for (const { id, ...d } of demoData(day).entries) assert.ok(readEntry(id, d), day + d.what);
 });
+test('the currencies: five at the start, then the list of the account; the app opens without the settings', () => {
+  const real = memory(none());
+  go({ ...real, watch: (c, cb) => (c === 'settings' ? () => {} : real.watch(c, cb)) });
+  assert.ok(store.state.ready); assert.deepEqual(store.state.currencies, ['UAH', 'CZK', 'EUR', 'JPY', 'USD']);
+  go(real); store.saveCurrencies(['CZK', 'PLN', 'PLN', 'bad']);
+  assert.deepEqual(store.state.currencies, ['CZK', 'PLN']); assert.equal(store.state.damaged, 0);
+});

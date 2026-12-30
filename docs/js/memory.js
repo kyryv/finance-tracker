@@ -1,6 +1,6 @@
 // The same as firebase.js, but only in this page's memory. Used by ?demo: nothing is saved anywhere.
 export function memory(start) {
-  const data = new Map(Object.entries(start).map(([col, list]) => [col, new Map(list.map(({ id, ...d }) => [id, d]))]));
+  const data = new Map([['settings', new Map()], ...Object.entries(start).map(([col, list]) => [col, new Map(list.map(({ id, ...d }) => [id, d]))])]);
   const watchers = [];
   const tell = (w) => w.cb({ docs: [...data.get(w.col)].map(([id, d]) => ({ id, data: { ...d } })), fromServer: true, pending: false });
   return {

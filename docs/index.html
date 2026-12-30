@@ -30,6 +30,7 @@
         <button type="button" id="do-import">Import a file</button>
         <button type="button" id="do-backup">Download backup</button>
         <button type="button" id="do-cats">Categories</button>
+        <button type="button" id="do-curs">Currencies</button>
         <button type="button" id="do-out">Sign out</button>
         <p id="who"></p>
       </div>
@@ -56,9 +57,8 @@
       <label class="field f-cur">Currency<select id="f-to-cur"></select></label>
       <p class="soft" id="f-rate" aria-live="polite"></p>
     </div>
-    <fieldset class="chips" id="f-cat"><legend class="sr">Category</legend></fieldset>
     <div class="line last">
-      <div class="pick" role="group" aria-label="Kind of spending" id="f-group"><button type="button" data-v="surviving">Surviving</button><button type="button" data-v="living">Living</button></div>
+      <button type="button" class="picker" id="f-cat"></button>
       <input id="f-note" class="box" maxlength="500" placeholder="Note" aria-label="Note">
       <p class="error" id="f-error" role="alert" hidden></p>
       <div class="actions"><button type="button" class="quiet danger" id="f-delete" hidden>Delete</button><button type="button" class="quiet" id="f-cancel" hidden>Cancel</button><button class="main" id="f-save">Add</button></div>

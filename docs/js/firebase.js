@@ -1,4 +1,4 @@
-// The real storage: Google sign-in and Cloud Firestore, under tracker/{uid}/{entries|categories|balances}/{id}.
+// The real storage: Google sign-in and Cloud Firestore, under tracker/{uid}/{entries|categories|balances|settings}/{id}.
 // The old app uses the same project, under users/. This app never touches that.
 // Firestore keeps a copy on the device, so the app opens and saves without a connection and sends the changes later.
 import { firebaseConfig } from '../firebase-config.js';

@@ -25,6 +25,7 @@ export async function openImport(dialog, file, done) {
     add.length && `<li><b>${many(add.length, 'new entry', 'new entries')}</b></li>`,
     same.length && `<li>${many(same.length, 'entry is', 'entries are')} already here and will not be added again</li>`,
     addCategories.length && `<li>${many(addCategories.length, 'new category', 'new categories')}: ${addCategories.map((c) => esc(c.name)).join(', ')}</li>`,
+    plan.currencies && `<li>Currencies: ${plan.currencies.map(esc).join(', ')}</li>`,
     addBalances.length && `<li>${many(addBalances.length, 'savings balance', 'savings balances')}</li>`,
   ].filter(Boolean).join('');
   const skipped = problems.filter((p) => p.skipped).length;
